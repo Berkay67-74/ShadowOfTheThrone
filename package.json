@@ -1,0 +1,25 @@
+{
+  "name": "shadow-of-the-throne",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc && vite build",
+    "preview": "vite preview",
+    "export:blender": "\"C:\\Program Files\\Blender Foundation\\Blender 5.3\\blender.exe\" --background --python blender/build_assets.py"
+  },
+  "dependencies": {
+    "three": "^0.172.0",
+    "tone": "^15.0.4"
+  },
+  "devDependencies": {
+    "@types/three": "^0.172.0",
+    "autoprefixer": "^10.4.20",
+    "playwright": "^1.49.1",
+    "postcss": "^8.4.49",
+    "tailwindcss": "^3.4.17",
+    "typescript": "~5.6.2",
+    "vite": "^6.0.5"
+  }
+}

@@ -1,0 +1,33 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+body {
+  margin: 0;
+  user-select: none;
+}
+
+#app {
+  position: relative;
+}
+
+#game-canvas {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  cursor: crosshair;
+}
+
+.hud-panel {
+  @apply border border-throne-gold/40 bg-throne-shadow/85 backdrop-blur-sm rounded-sm shadow-lg;
+}
+
+.skill-ready {
+  @apply ring-2 ring-throne-gold shadow-[0_0_12px_rgba(201,162,39,0.5)];
+}
+
+.skill-cooldown {
+  @apply opacity-50;
+}

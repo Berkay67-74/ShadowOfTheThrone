@@ -1,0 +1,234 @@
+import { STORY_PREMISE } from "@/game/constants";
+import type { Player } from "@/game/entities/Player";
+import type { WaveManager } from "@/game/WaveManager";
+
+export type GamePhase = "title" | "playing" | "victory" | "defeat";
+
+export class GameUI {
+  readonly root: HTMLElement;
+  private hud: HTMLElement;
+  private hpBar: HTMLElement;
+  private hpText: HTMLElement;
+  private waveText: HTMLElement;
+  private killsText: HTMLElement;
+  private skillEls: HTMLElement[];
+  private overlay: HTMLElement;
+  private charPanel: HTMLElement;
+  private charList: HTMLElement;
+  private toast: HTMLElement;
+  private inventoryOpen = false;
+  private pauseMenu: HTMLElement;
+  private muteBtn: HTMLButtonElement;
+  private onResumeCb: (() => void) | null = null;
+  private onMuteCb: (() => void) | null = null;
+
+  constructor(container: HTMLElement) {
+    this.root = document.createElement("div");
+    this.root.className = "pointer-events-none absolute inset-0 z-10";
+    container.appendChild(this.root);
+
+    this.hud = document.createElement("div");
+    this.hud.className = "absolute left-4 top-4 right-4 flex justify-between items-start gap-4 hidden";
+    this.hud.innerHTML = `
+      <div class="hud-panel px-4 py-3 min-w-[220px] pointer-events-auto">
+        <h1 class="font-display text-throne-gold text-lg tracking-wide">Shadow of the Throne</h1>
+        <p class="text-xs text-stone-400 mt-1">Veliaht Kaelen</p>
+        <div class="mt-3 h-3 bg-stone-900 rounded-sm overflow-hidden border border-stone-700">
+          <div id="hp-bar" class="h-full bg-gradient-to-r from-throne-blood to-red-500 transition-all duration-150" style="width:100%"></div>
+        </div>
+        <p id="hp-text" class="text-sm mt-1">100 / 100</p>
+      </div>
+      <div class="hud-panel px-4 py-3 text-right pointer-events-auto">
+        <p id="wave-text" class="font-display text-throne-gold">Dalga 1 / 2</p>
+        <p id="kills-text" class="text-sm text-stone-400 mt-1">İmha: 0</p>
+      </div>
+    `;
+    this.root.appendChild(this.hud);
+    this.hpBar = this.hud.querySelector("#hp-bar")!;
+    this.hpText = this.hud.querySelector("#hp-text")!;
+    this.waveText = this.hud.querySelector("#wave-text")!;
+    this.killsText = this.hud.querySelector("#kills-text")!;
+
+    const skills = document.createElement("div");
+    skills.className =
+      "absolute bottom-6 left-1/2 -translate-x-1/2 flex gap-3 pointer-events-auto";
+    skills.innerHTML = `
+      <div class="skill-slot hud-panel w-14 h-14 flex flex-col items-center justify-center skill-ready" data-skill="0">
+        <span class="text-throne-gold font-display">1</span>
+        <span class="text-[10px] text-stone-400">Kesik</span>
+      </div>
+      <div class="skill-slot hud-panel w-14 h-14 flex flex-col items-center justify-center skill-ready" data-skill="1">
+        <span class="text-throne-gold font-display">2</span>
+        <span class="text-[10px] text-stone-400">Sıçra</span>
+      </div>
+      <div class="skill-slot hud-panel w-14 h-14 flex flex-col items-center justify-center skill-ready" data-skill="2">
+        <span class="text-throne-gold font-display">3</span>
+        <span class="text-[10px] text-stone-400">Kalkan</span>
+      </div>
+    `;
+    this.root.appendChild(skills);
+    this.skillEls = Array.from(skills.querySelectorAll(".skill-slot")) as HTMLElement[];
+
+    const hints = document.createElement("p");
+    hints.className =
+      "absolute bottom-2 left-4 text-[11px] text-stone-500 max-w-md pointer-events-none";
+    hints.innerHTML =
+      "WASD / sağ tık: hareket · Fare: nişan · Sol tık / Space: saldır · 1-3: beceriler · I: karakter · Esc: duraklat";
+    this.root.appendChild(hints);
+
+    this.pauseMenu = document.createElement("div");
+    this.pauseMenu.className =
+      "hidden absolute inset-0 flex items-center justify-center bg-throne-shadow/75 pointer-events-auto z-20";
+    this.pauseMenu.innerHTML = `
+      <div class="hud-panel px-10 py-8 text-center max-w-md">
+        <h2 class="font-display text-2xl text-throne-gold mb-2">Duraklatıldı</h2>
+        <p class="text-stone-400 text-sm mb-6">Shadow of the Throne</p>
+        <div class="flex flex-col gap-3">
+          <button id="btn-resume" class="px-6 py-2 border border-throne-gold text-throne-gold font-display hover:bg-throne-gold/10">Devam Et</button>
+          <button id="btn-mute" class="px-6 py-2 border border-stone-600 text-stone-300 font-display hover:bg-stone-800/50">Ses: Açık</button>
+        </div>
+        <p class="text-xs text-stone-500 mt-6">Esc — devam</p>
+      </div>
+    `;
+    this.root.appendChild(this.pauseMenu);
+    this.muteBtn = this.pauseMenu.querySelector("#btn-mute")!;
+    this.pauseMenu.querySelector("#btn-resume")!.addEventListener("click", () => this.onResumeCb?.());
+    this.muteBtn.addEventListener("click", () => this.onMuteCb?.());
+
+    this.charPanel = document.createElement("div");
+    this.charPanel.className =
+      "absolute right-4 top-20 hud-panel p-4 w-64 hidden pointer-events-auto";
+    this.charPanel.innerHTML = `
+      <h2 class="font-display text-throne-gold text-base">Karakter</h2>
+      <p class="text-xs text-stone-400 mt-2">Çanta</p>
+      <ul id="char-list" class="text-sm mt-1 space-y-1 list-disc pl-4"></ul>
+      <p class="text-xs text-stone-500 mt-4 border-t border-stone-700 pt-2">Gölge Lord'un muhafızları taht avlusunda. İki dalgayı temizle.</p>
+    `;
+    this.root.appendChild(this.charPanel);
+    this.charList = this.charPanel.querySelector("#char-list")!;
+
+    this.toast = document.createElement("div");
+    this.toast.className =
+      "absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 hud-panel px-6 py-3 hidden text-center font-display text-throne-gold";
+    this.root.appendChild(this.toast);
+
+    this.overlay = document.createElement("div");
+    this.overlay.className =
+      "absolute inset-0 flex items-center justify-center bg-throne-shadow/90 pointer-events-auto";
+    this.overlay.innerHTML = `
+      <div class="max-w-lg text-center px-8">
+        <h1 class="font-display text-4xl text-throne-gold mb-2">Shadow of the Throne</h1>
+        <p class="text-stone-400 text-sm mb-6">Tahtın Gölgesi — Dikey Dilim v0.1</p>
+        <p class="text-stone-300 text-base leading-relaxed mb-8 font-body">${STORY_PREMISE.replace(/\n/g, "<br/>")}</p>
+        <button id="btn-start" class="px-8 py-3 border-2 border-throne-gold text-throne-gold font-display hover:bg-throne-gold/10 transition">Taht Avlusuna Gir</button>
+        <p class="text-xs text-stone-500 mt-6">Ses için başlat düğmesine tıklayın (tarayıcı politikası)</p>
+      </div>
+    `;
+    this.root.appendChild(this.overlay);
+  }
+
+  onPauseResume(handler: () => void): void {
+    this.onResumeCb = handler;
+  }
+
+  onToggleMute(handler: () => void): void {
+    this.onMuteCb = handler;
+  }
+
+  showPauseMenu(show: boolean, _muted: boolean): void {
+    this.pauseMenu.classList.toggle("hidden", !show);
+  }
+
+  setMuteLabel(muted: boolean): void {
+    this.muteBtn.textContent = muted ? "Ses: Kapalı" : "Ses: Açık";
+  }
+
+  onStart(handler: () => void): void {
+    this.overlay.querySelector("#btn-start")!.addEventListener("click", () => {
+      handler();
+    });
+  }
+
+  setPhase(phase: GamePhase, player?: Player, waves?: WaveManager): void {
+    if (phase === "title") {
+      this.overlay.classList.remove("hidden");
+      this.hud.classList.add("hidden");
+    } else {
+      this.overlay.classList.add("hidden");
+      this.hud.classList.remove("hidden");
+    }
+    if (phase === "victory" || phase === "defeat") {
+      if (player && waves) this.updateHud(player, waves);
+      this.showEndScreen(phase);
+    }
+  }
+
+  private showEndScreen(phase: "victory" | "defeat"): void {
+    this.overlay.classList.remove("hidden");
+    this.overlay.className =
+      "absolute inset-0 flex items-center justify-center bg-throne-shadow/72 pointer-events-auto";
+    const inner = this.overlay.querySelector("div")!;
+    if (phase === "victory") {
+      inner.innerHTML = `
+        <h1 class="font-display text-3xl text-throne-gold mb-4">Avlu Temizlendi</h1>
+        <p class="text-stone-300 font-body mb-6">Muhafızlar düştü. Tahtın gölgesi inceldi — saray kapıları sana açılıyor. Bu dilim burada sona eriyor; yol devam edecek.</p>
+        <button id="btn-restart" class="px-6 py-2 border border-throne-gold text-throne-gold font-display">Yeniden Dene</button>
+      `;
+    } else {
+      inner.innerHTML = `
+        <h1 class="font-display text-3xl text-throne-blood mb-4">Gölge Seni Yuttu</h1>
+        <p class="text-stone-300 font-body mb-6">Kaelen düştü. Taht hâlâ usurpatorun elinde — bir kez daha dene.</p>
+        <button id="btn-restart" class="px-6 py-2 border border-throne-gold text-throne-gold font-display">Yeniden Dene</button>
+      `;
+    }
+    inner.querySelector("#btn-restart")!.addEventListener("click", () => location.reload());
+  }
+
+  updateHud(player: Player, waves: WaveManager): void {
+    const pct = (player.hp / player.maxHp) * 100;
+    this.hpBar.style.width = `${pct}%`;
+    this.hpText.textContent = `${Math.ceil(player.hp)} / ${player.maxHp}`;
+    if (waves.isCampaignVictory()) {
+      this.waveText.textContent = `Dalga ${waves.totalWaves} / ${waves.totalWaves} — Temizlendi`;
+    } else if (waves.betweenWaves) {
+      this.waveText.textContent = `Dalga ${waves.defeatedWaves} / ${waves.totalWaves} — Hazırlan`;
+    } else {
+      this.waveText.textContent = `Dalga ${Math.min(waves.wave, waves.totalWaves)} / ${waves.totalWaves}`;
+    }
+    this.killsText.textContent = `İmha: ${player.kills}`;
+
+    player.skillCooldowns.forEach((cd, i) => {
+      const el = this.skillEls[i]!;
+      if (cd > 0) {
+        el.classList.add("skill-cooldown");
+        el.classList.remove("skill-ready");
+        el.title = `${cd.toFixed(1)}s`;
+      } else {
+        el.classList.remove("skill-cooldown");
+        el.classList.add("skill-ready");
+        el.title = "";
+      }
+    });
+
+    this.charList.innerHTML = player.inventory.map((i) => `<li>${i}</li>`).join("");
+  }
+
+  toggleInventory(open: boolean): void {
+    this.inventoryOpen = open;
+    this.charPanel.classList.toggle("hidden", !open);
+  }
+
+  isInventoryOpen(): boolean {
+    return this.inventoryOpen;
+  }
+
+  flashToast(msg: string, ms = 2000): void {
+    this.toast.textContent = msg;
+    this.toast.classList.remove("hidden");
+    window.setTimeout(() => this.toast.classList.add("hidden"), ms);
+  }
+
+  waveAnnouncement(wave: number): void {
+    if (wave <= 2) this.flashToast(`Dalga ${wave}`, 1500);
+  }
+}
