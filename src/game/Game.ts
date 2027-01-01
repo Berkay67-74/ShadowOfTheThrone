@@ -144,6 +144,11 @@ export class Game {
       sfx: { ...this.audio.stats },
       toneReady: this.audio.isReady(),
       toneContext: this.audio.getToneContextState(),
+      sfxTotal:
+        this.audio.stats.footstep +
+        this.audio.stats.attack +
+        this.audio.stats.hit +
+        this.audio.stats.hurt,
     };
   }
 
