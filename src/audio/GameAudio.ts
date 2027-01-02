@@ -1,5 +1,7 @@
 import * as Tone from "tone";
 
+const VOICE_RETRIGGER_GAP_S = 0.005;
+
 /**
  * Pooled Tone voices on shared buses — avoids per-hit `new Synth()` leaks that
  * crackle and drop out under combat. Master limiter prevents inter-sample clip.
@@ -17,6 +19,8 @@ export class GameAudio {
   );
 
   private lastFootstep = 0;
+  private lastHitAt = 0;
+  private lastDeathAt = 0;
   private musicLoop: Tone.Loop | null = null;
   private drone: Tone.PolySynth | null = null;
   private lead: Tone.Synth | null = null;
@@ -216,6 +220,14 @@ export class GameAudio {
     return this.ready && !this.muted;
   }
 
+  /**
+   * Monophonic Tone voices throw if restarted at the same timestamp, which happens when
+   * one swing hits several enemies. Stagger those starts so each one is valid and audible.
+   */
+  private nextVoiceStart(previous: number): number {
+    return Math.max(Tone.now(), previous + VOICE_RETRIGGER_GAP_S);
+  }
+
   footstep(): void {
     if (!this.gated()) return;
     const t = performance.now();
@@ -235,8 +247,9 @@ export class GameAudio {
   hit(): void {
     if (!this.gated()) return;
     this.stats.hit++;
-    this.hitThud.triggerAttackRelease("G1", "32n");
-    this.hitScrape.triggerAttackRelease("64n");
+    this.lastHitAt = this.nextVoiceStart(this.lastHitAt);
+    this.hitThud.triggerAttackRelease("G1", "32n", this.lastHitAt);
+    this.hitScrape.triggerAttackRelease("64n", this.lastHitAt);
   }
 
   skillCast(): void {
@@ -248,10 +261,10 @@ export class GameAudio {
   enemyDeath(): void {
     if (!this.gated()) return;
     this.stats.death++;
-    const now = Tone.now();
-    this.deathBell.triggerAttackRelease("A2", "8n", now);
-    this.deathBell.frequency.setValueAtTime(180, now);
-    this.deathBell.frequency.exponentialRampTo(55, 0.45, now);
+    const at = (this.lastDeathAt = this.nextVoiceStart(this.lastDeathAt));
+    this.deathBell.triggerAttackRelease("A2", "8n", at);
+    this.deathBell.frequency.setValueAtTime(180, at);
+    this.deathBell.frequency.exponentialRampTo(55, 0.45, at);
   }
 
   playerHurt(): void {

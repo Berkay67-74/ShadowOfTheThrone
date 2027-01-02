@@ -260,8 +260,10 @@ export class Game {
       this.toEnemy.y = 0;
       const dist = this.toEnemy.length();
       if (dist > range) continue;
-      this.toEnemy.multiplyScalar(1 / dist);
-      if (this.meleeFacing.dot(this.toEnemy) < 0.1) continue;
+      if (dist > 0) {
+        const rawDot = this.meleeFacing.x * this.toEnemy.x + this.meleeFacing.z * this.toEnemy.z;
+        if (rawDot < 0.1 * dist) continue;
+      }
       enemy.takeDamage(damage, this.audio);
       this.combatFeel.onPlayerHitEnemy(damage, enemy.position);
     }

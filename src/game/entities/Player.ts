@@ -145,6 +145,8 @@ export class Player {
     }
     if (index === 1) {
       this.skillCooldowns[1] = SKILL_COOLDOWNS.dash;
+      this.trailSkill = true;
+      this.trailTimer = TRAIL_DURATION_SKILL_S;
       this.position.addScaledVector(this.facing, 4);
       this.invulnTimer = 0.35;
       return "dash";

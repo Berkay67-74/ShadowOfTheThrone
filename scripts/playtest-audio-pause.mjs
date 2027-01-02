@@ -1,9 +1,12 @@
 import { chromium } from "playwright";
 import fs from "node:fs";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 
 const mediaDir =
-  "C:\\Users\\berkay\\AppData\\Local\\Cursor\\AgentStores\\cursor_agent_stores\\bc-5677d0f8-e439-4c2a-bc27-aa5b31f4e14e\\files\\media\\playtest";
+  process.env.PLAYTEST_MEDIA_DIR ??
+  path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "playtest-media");
+fs.mkdirSync(mediaDir, { recursive: true });
 
 const browser = await chromium.launch({ headless: true, channel: "msedge" });
 const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });

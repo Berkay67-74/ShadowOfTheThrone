@@ -1,9 +1,12 @@
 import { chromium } from "playwright";
 import fs from "node:fs";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 
 const mediaDir =
-  "C:\\Users\\berkay\\AppData\\Local\\Cursor\\AgentStores\\cursor_agent_stores\\bc-5677d0f8-e439-4c2a-bc27-aa5b31f4e14e\\files\\media\\playtest";
+  process.env.PLAYTEST_MEDIA_DIR ??
+  path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "playtest-media");
+fs.mkdirSync(mediaDir, { recursive: true });
 
 const browser = await chromium.launch({ headless: true, channel: "msedge" });
 const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
@@ -57,17 +60,9 @@ const report = {
   mutedWorks: muted?.muted === true,
   phase: s?.phase,
 };
-const notePath = path.join(
-  "C:\\Users\\berkay\\AppData\\Local\\Cursor\\AgentStores\\cursor_agent_stores\\bc-5677d0f8-e439-4c2a-bc27-aa5b31f4e14e\\files\\internal",
-  "audio-distortion-fix.md",
-);
+const notePath = path.join(mediaDir, "audio-distortion-fix.md");
 
-const body = `---
-cursor:
-  subagentId: "bc-1da6ab22-e1e0-575e-8177-a1b2b00529f3"
----
-
-# Audio distortion fix
+const body = `# Audio distortion fix
 
 ## Cause
 Every SFX call allocated new \`Tone.*Synth\`, \`Filter\`, and \`Oscillator\` nodes with no \`dispose()\`. Heavy combat created hundreds of parallel voices → CPU overload, clipping, dropouts while music loop also ran.
@@ -80,7 +75,7 @@ Pooled voices in \`GameAudio.unlock()\`, reuse via \`triggerAttackRelease\`. \`L
 ${JSON.stringify(report, null, 2)}
 \`\`\`
 
-Screenshot: \`media/playtest/10-audio-stress.png\`
+Screenshot: \`playtest-media/10-audio-stress.png\`
 `;
 
 fs.writeFileSync(notePath, body, "utf8");

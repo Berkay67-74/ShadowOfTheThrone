@@ -11,6 +11,14 @@ import {
 
 export type EnemyKind = "thrall" | "knight";
 
+type EnemyFlashMaterial = THREE.MeshStandardMaterial | THREE.MeshLambertMaterial;
+
+function isEnemyFlashMaterial(material: THREE.Material): material is EnemyFlashMaterial {
+  return (
+    material instanceof THREE.MeshStandardMaterial || material instanceof THREE.MeshLambertMaterial
+  );
+}
+
 export class Enemy {
   readonly group: THREE.Group;
   readonly kind: EnemyKind;
@@ -27,7 +35,7 @@ export class Enemy {
 
   private hitFlash = 0;
   private readonly toPlayer = new THREE.Vector3();
-  private readonly flashMats: THREE.MeshStandardMaterial[] = [];
+  private readonly flashMats: EnemyFlashMaterial[] = [];
 
   constructor(
     meshFactory: MeshFactory,
@@ -44,9 +52,12 @@ export class Enemy {
     scene.add(this.group);
 
     this.group.traverse((c) => {
-      if (c instanceof THREE.Mesh && c.material instanceof THREE.MeshStandardMaterial) {
-        c.material.emissive.setHex(0x000000);
-        this.flashMats.push(c.material);
+      if (!(c instanceof THREE.Mesh)) return;
+      const mats = Array.isArray(c.material) ? c.material : [c.material];
+      for (const material of mats) {
+        if (!isEnemyFlashMaterial(material)) continue;
+        material.emissive.setHex(0x000000);
+        this.flashMats.push(material);
       }
     });
 

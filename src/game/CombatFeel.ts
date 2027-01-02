@@ -51,8 +51,9 @@ export class CombatFeel {
       this.shakeOffset.set(0, 0, 0);
       this.isoCam.setShakeOffset(this.shakeOffset);
     }
-    this.damageNumbers.update(realDt);
-    return realDt * this.timeScale;
+    const simDt = realDt * this.timeScale;
+    this.damageNumbers.update(simDt);
+    return simDt;
   }
 
   onPlayerHitEnemy(damage: number, worldPos: THREE.Vector3): void {
