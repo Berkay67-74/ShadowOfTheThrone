@@ -30,11 +30,14 @@ export class GameUI {
   private inventoryOpen = false;
   private pauseMenu: HTMLElement;
   private muteBtn: HTMLButtonElement;
-  private volumeSlider: HTMLInputElement;
-  private volumeValueLabel: HTMLElement;
+  private musicVolumeSlider: HTMLInputElement;
+  private musicVolumeValueLabel: HTMLElement;
+  private sfxVolumeSlider: HTMLInputElement;
+  private sfxVolumeValueLabel: HTMLElement;
   private onResumeCb: (() => void) | null = null;
   private onMuteCb: (() => void) | null = null;
-  private onVolumeCb: ((linear01: number) => void) | null = null;
+  private onMusicVolumeCb: ((linear01: number) => void) | null = null;
+  private onSfxVolumeCb: ((linear01: number) => void) | null = null;
 
   constructor(container: HTMLElement) {
     this.root = document.createElement("div");
@@ -128,10 +131,17 @@ export class GameUI {
         <div class="flex flex-col gap-3 items-stretch text-left">
           <label class="text-stone-300 text-sm font-display">
             <span class="flex justify-between mb-1">
-              <span>Ses düzeyi</span>
-              <span id="pause-volume-value" class="text-throne-gold tabular-nums">100%</span>
+              <span>Müzik</span>
+              <span id="pause-music-volume-value" class="text-throne-gold tabular-nums">100%</span>
             </span>
-            <input id="pause-volume" type="range" min="0" max="100" value="100" step="1" class="w-full accent-throne-gold h-2 cursor-pointer" />
+            <input id="pause-music-volume" type="range" min="0" max="100" value="100" step="1" class="w-full accent-throne-gold h-2 cursor-pointer" />
+          </label>
+          <label class="text-stone-300 text-sm font-display">
+            <span class="flex justify-between mb-1">
+              <span>Efektler</span>
+              <span id="pause-sfx-volume-value" class="text-throne-gold tabular-nums">100%</span>
+            </span>
+            <input id="pause-sfx-volume" type="range" min="0" max="100" value="100" step="1" class="w-full accent-throne-gold h-2 cursor-pointer" />
           </label>
           <button id="btn-resume" class="px-6 py-2 border border-throne-gold text-throne-gold font-display hover:bg-throne-gold/10 text-center">Devam Et</button>
           <button id="btn-mute" class="px-6 py-2 border border-stone-600 text-stone-300 font-display hover:bg-stone-800/50 text-center">Ses: Açık</button>
@@ -141,14 +151,21 @@ export class GameUI {
     `;
     this.root.appendChild(this.pauseMenu);
     this.muteBtn = this.pauseMenu.querySelector("#btn-mute")!;
-    this.volumeSlider = this.pauseMenu.querySelector("#pause-volume")!;
-    this.volumeValueLabel = this.pauseMenu.querySelector("#pause-volume-value")!;
+    this.musicVolumeSlider = this.pauseMenu.querySelector("#pause-music-volume")!;
+    this.musicVolumeValueLabel = this.pauseMenu.querySelector("#pause-music-volume-value")!;
+    this.sfxVolumeSlider = this.pauseMenu.querySelector("#pause-sfx-volume")!;
+    this.sfxVolumeValueLabel = this.pauseMenu.querySelector("#pause-sfx-volume-value")!;
     this.pauseMenu.querySelector("#btn-resume")!.addEventListener("click", () => this.onResumeCb?.());
     this.muteBtn.addEventListener("click", () => this.onMuteCb?.());
-    this.volumeSlider.addEventListener("input", () => {
-      const v = Number(this.volumeSlider.value) / 100;
-      this.volumeValueLabel.textContent = `${this.volumeSlider.value}%`;
-      this.onVolumeCb?.(v);
+    this.musicVolumeSlider.addEventListener("input", () => {
+      const v = Number(this.musicVolumeSlider.value) / 100;
+      this.musicVolumeValueLabel.textContent = `${this.musicVolumeSlider.value}%`;
+      this.onMusicVolumeCb?.(v);
+    });
+    this.sfxVolumeSlider.addEventListener("input", () => {
+      const v = Number(this.sfxVolumeSlider.value) / 100;
+      this.sfxVolumeValueLabel.textContent = `${this.sfxVolumeSlider.value}%`;
+      this.onSfxVolumeCb?.(v);
     });
 
     this.charPanel = document.createElement("div");
@@ -191,14 +208,26 @@ export class GameUI {
     this.onMuteCb = handler;
   }
 
-  onVolumeChange(handler: (linear01: number) => void): void {
-    this.onVolumeCb = handler;
+  onMusicVolumeChange(handler: (linear01: number) => void): void {
+    this.onMusicVolumeCb = handler;
   }
 
-  setPauseVolume(linear01: number): void {
+  onSfxVolumeChange(handler: (linear01: number) => void): void {
+    this.onSfxVolumeCb = handler;
+  }
+
+  private setSliderPct(slider: HTMLInputElement, label: HTMLElement, linear01: number): void {
     const pct = Math.round(Math.min(1, Math.max(0, linear01)) * 100);
-    this.volumeSlider.value = String(pct);
-    this.volumeValueLabel.textContent = `${pct}%`;
+    slider.value = String(pct);
+    label.textContent = `${pct}%`;
+  }
+
+  setPauseMusicVolume(linear01: number): void {
+    this.setSliderPct(this.musicVolumeSlider, this.musicVolumeValueLabel, linear01);
+  }
+
+  setPauseSfxVolume(linear01: number): void {
+    this.setSliderPct(this.sfxVolumeSlider, this.sfxVolumeValueLabel, linear01);
   }
 
   showPauseMenu(show: boolean, _muted: boolean): void {

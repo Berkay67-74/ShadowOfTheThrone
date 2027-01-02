@@ -1,5 +1,12 @@
 import * as Tone from "tone";
-import { AUDIO_MASTER_PEAK, AUDIO_VOLUME_SESSION_KEY } from "@/game/constants";
+import {
+  AUDIO_MASTER_PEAK,
+  AUDIO_MUSIC_BUS_BASE,
+  AUDIO_MUSIC_VOLUME_SESSION_KEY,
+  AUDIO_SFX_BUS_BASE,
+  AUDIO_SFX_VOLUME_SESSION_KEY,
+  AUDIO_VOLUME_SESSION_KEY,
+} from "@/game/constants";
 
 const VOICE_RETRIGGER_GAP_S = 0.005;
 
@@ -41,12 +48,13 @@ export class GameAudio {
   private ready = false;
   private musicStarted = false;
   private muted = false;
-  /** User master level 0–1 (music + SFX); survives mute and session reload in-tab. */
-  private volume = 1;
+  /** Per-bus user levels 0–1 (persisted per tab). */
+  private musicVolume = 1;
+  private sfxVolume = 1;
 
   private readonly master = new Tone.Gain(AUDIO_MASTER_PEAK).connect(new Tone.Limiter(-2).toDestination());
-  private readonly sfxBus = new Tone.Gain(0.75).connect(this.master);
-  private readonly musicBus = new Tone.Gain(0.38).connect(this.master);
+  private readonly sfxBus = new Tone.Gain(AUDIO_SFX_BUS_BASE).connect(this.master);
+  private readonly musicBus = new Tone.Gain(AUDIO_MUSIC_BUS_BASE).connect(this.master);
   private readonly sfxComp = new Tone.Compressor({ threshold: -22, ratio: 3, attack: 0.003, release: 0.12 }).connect(
     this.sfxBus,
   );
@@ -95,12 +103,9 @@ export class GameAudio {
     if (this.ready) return;
     await Tone.start();
 
-    const stored = sessionStorage.getItem(AUDIO_VOLUME_SESSION_KEY);
-    if (stored !== null) {
-      const parsed = Number(stored);
-      if (Number.isFinite(parsed)) this.volume = Math.min(1, Math.max(0, parsed));
-    }
+    this.loadSessionVolumes();
     this.applyMasterGain(0);
+    this.applyBusGains(0);
 
     this.reverb = new Tone.Reverb({ decay: 2.2, wet: 0.22 }).connect(this.sfxComp);
     await this.reverb.generate();
@@ -229,9 +234,32 @@ export class GameAudio {
     }).connect(this.motifLayer);
     this.tabor.volume.value = -26;
 
-    this.musicBus.gain.value = 0.42;
+    this.applyBusGains(0);
 
     this.ready = true;
+  }
+
+  private clampVolume(linear01: number): number {
+    return Math.min(1, Math.max(0, linear01));
+  }
+
+  private loadSessionVolumes(): void {
+    const legacy = sessionStorage.getItem(AUDIO_VOLUME_SESSION_KEY);
+    const legacyVal =
+      legacy !== null && Number.isFinite(Number(legacy))
+        ? this.clampVolume(Number(legacy))
+        : 1;
+
+    const storedMusic = sessionStorage.getItem(AUDIO_MUSIC_VOLUME_SESSION_KEY);
+    const storedSfx = sessionStorage.getItem(AUDIO_SFX_VOLUME_SESSION_KEY);
+    this.musicVolume =
+      storedMusic !== null && Number.isFinite(Number(storedMusic))
+        ? this.clampVolume(Number(storedMusic))
+        : legacyVal;
+    this.sfxVolume =
+      storedSfx !== null && Number.isFinite(Number(storedSfx))
+        ? this.clampVolume(Number(storedSfx))
+        : legacyVal;
   }
 
   getMusicInfo(): { bpm: number; mode: string; loopBars: number; started: boolean } {
@@ -251,24 +279,46 @@ export class GameAudio {
     return this.muted;
   }
 
-  getVolume(): number {
-    return this.volume;
+  getMusicVolume(): number {
+    return this.musicVolume;
   }
 
-  /** Effective output gain (0 when muted). */
+  getSfxVolume(): number {
+    return this.sfxVolume;
+  }
+
+  getMusicBusGain(): number {
+    return this.musicBus.gain.value;
+  }
+
+  getSfxBusGain(): number {
+    return this.sfxBus.gain.value;
+  }
+
+  /** Effective master gain (0 when muted). */
   getMasterOutputGain(): number {
-    return this.muted ? 0 : AUDIO_MASTER_PEAK * this.volume;
+    return this.muted ? 0 : AUDIO_MASTER_PEAK;
   }
 
   private applyMasterGain(rampS = 0.08): void {
-    const target = this.muted ? 0 : AUDIO_MASTER_PEAK * this.volume;
-    this.master.gain.rampTo(target, rampS);
+    this.master.gain.rampTo(this.muted ? 0 : AUDIO_MASTER_PEAK, rampS);
   }
 
-  setVolume(linear01: number): void {
-    this.volume = Math.min(1, Math.max(0, linear01));
-    sessionStorage.setItem(AUDIO_VOLUME_SESSION_KEY, String(this.volume));
-    this.applyMasterGain();
+  private applyBusGains(rampS = 0.08): void {
+    this.musicBus.gain.rampTo(AUDIO_MUSIC_BUS_BASE * this.musicVolume, rampS);
+    this.sfxBus.gain.rampTo(AUDIO_SFX_BUS_BASE * this.sfxVolume, rampS);
+  }
+
+  setMusicVolume(linear01: number): void {
+    this.musicVolume = this.clampVolume(linear01);
+    sessionStorage.setItem(AUDIO_MUSIC_VOLUME_SESSION_KEY, String(this.musicVolume));
+    this.applyBusGains();
+  }
+
+  setSfxVolume(linear01: number): void {
+    this.sfxVolume = this.clampVolume(linear01);
+    sessionStorage.setItem(AUDIO_SFX_VOLUME_SESSION_KEY, String(this.sfxVolume));
+    this.applyBusGains();
   }
 
   setMuted(mute: boolean): void {

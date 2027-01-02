@@ -9,6 +9,12 @@ fs.mkdirSync(mediaDir, { recursive: true });
 
 const state = (page) => page.evaluate(() => window.__sotGame?.getDebugState?.() ?? null);
 
+const setSlider = async (page, id, value) => {
+  await page.locator(id).fill(String(value));
+  await page.dispatchEvent(id, "input");
+  await page.waitForTimeout(80);
+};
+
 const browser = await chromium.launch({
   headless: true,
   channel: "msedge",
@@ -25,24 +31,18 @@ try {
   await page.keyboard.press("Escape");
   await page.waitForTimeout(200);
 
-  const baseGain = (await state(page))?.masterOutputGain ?? 0;
+  const start = await state(page);
 
-  await page.locator("#pause-volume").fill("35");
-  await page.dispatchEvent("#pause-volume", "input");
-  await page.waitForTimeout(120);
-  const low = await state(page);
-  const lowGain = low?.masterOutputGain ?? 0;
+  await setSlider(page, "#pause-music-volume", "25");
+  const musicOnly = await state(page);
+
+  await setSlider(page, "#pause-sfx-volume", "80");
+  const both = await state(page);
 
   await page.screenshot({
-    path: path.join(mediaDir, "18-pause-volume.png"),
+    path: path.join(mediaDir, "19-pause-dual-volume.png"),
     fullPage: false,
   });
-
-  await page.locator("#pause-volume").fill("90");
-  await page.dispatchEvent("#pause-volume", "input");
-  await page.waitForTimeout(120);
-  const high = await state(page);
-  const highGain = high?.masterOutputGain ?? 0;
 
   await page.click("#btn-mute");
   await page.waitForTimeout(100);
@@ -50,30 +50,33 @@ try {
 
   await page.click("#btn-mute");
   await page.waitForTimeout(100);
-  const unmuted = await state(page);
-
   await page.click("#btn-resume");
   await page.waitForTimeout(150);
   const resumed = await state(page);
 
+  const musicMoved =
+    Math.abs(musicOnly.musicBusGain - start.musicBusGain) > 0.05 &&
+    Math.abs(musicOnly.sfxBusGain - start.sfxBusGain) < 0.02;
+  const sfxIndependent =
+    Math.abs(both.sfxBusGain - musicOnly.sfxBusGain) > 0.05 &&
+    Math.abs(both.musicBusGain - musicOnly.musicBusGain) < 0.02;
+
   ok =
-    baseGain > lowGain &&
-    highGain > lowGain &&
+    musicMoved &&
+    sfxIndependent &&
     muted?.muted === true &&
     (muted?.masterOutputGain ?? 1) === 0 &&
-    unmuted?.masterOutputGain > 0 &&
     resumed?.paused === false;
 
   console.log(
     JSON.stringify(
       {
         ok,
-        baseGain,
-        lowGain,
-        highGain,
-        muted: muted?.muted,
-        resumedPaused: resumed?.paused,
-        shot: path.join(mediaDir, "18-pause-volume.png"),
+        start,
+        musicOnly,
+        both,
+        muted: { muted: muted?.muted, masterOutputGain: muted?.masterOutputGain },
+        shot: path.join(mediaDir, "19-pause-dual-volume.png"),
       },
       null,
       2,
