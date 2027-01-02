@@ -95,11 +95,11 @@ export class ProceduralMeshes implements MeshFactory {
 
   createWeaponTrailMesh(): THREE.Mesh {
     const m = new THREE.Mesh(
-      new THREE.PlaneGeometry(1.2, 0.35),
+      new THREE.PlaneGeometry(1.85, 0.55),
       new THREE.MeshBasicMaterial({
-        color: 0xc9e8ff,
+        color: 0xd4f0ff,
         transparent: true,
-        opacity: 0.65,
+        opacity: 0.88,
         side: THREE.DoubleSide,
         depthWrite: false,
       }),

@@ -8,6 +8,12 @@ import {
   PLAYER_SPEED,
   SKILL_COOLDOWNS,
   SKILL_DAMAGE,
+  TRAIL_DURATION_MELEE_S,
+  TRAIL_DURATION_SKILL_S,
+  TRAIL_FORWARD_OFFSET,
+  TRAIL_HEIGHT,
+  TRAIL_SCALE_MELEE,
+  TRAIL_SCALE_SKILL,
 } from "../constants";
 import type { GameAudio } from "@/audio/GameAudio";
 
@@ -30,6 +36,7 @@ export class Player {
 
   private trail: THREE.Mesh;
   private trailTimer = 0;
+  private trailSkill = false;
 
   constructor(meshFactory: MeshFactory, scene: THREE.Scene) {
     this.group = meshFactory.createPlayerMesh();
@@ -100,16 +107,24 @@ export class Player {
     if (this.trailTimer > 0) {
       this.trailTimer -= dt;
       this.trail.visible = this.trailTimer > 0;
-      this.trail.position.copy(this.position).addScaledVector(this.facing, 0.8);
-      this.trail.position.y = 1.0;
+      this.trail.position.copy(this.position).addScaledVector(this.facing, TRAIL_FORWARD_OFFSET);
+      this.trail.position.y = TRAIL_HEIGHT;
       this.trail.rotation.y = angle;
+      const mat = this.trail.material;
+      if (mat instanceof THREE.MeshBasicMaterial) {
+        const dur = this.trailSkill ? TRAIL_DURATION_SKILL_S : TRAIL_DURATION_MELEE_S;
+        mat.opacity = 0.35 + 0.55 * (this.trailTimer / dur);
+      }
+      const sc = this.trailSkill ? TRAIL_SCALE_SKILL : TRAIL_SCALE_MELEE;
+      this.trail.scale.set(sc[0], sc[1], sc[2]);
     }
   }
 
   tryMeleeAttack(sfx: GameAudio): boolean {
     if (this.meleeCooldown > 0) return false;
     this.meleeCooldown = MELEE_COOLDOWN;
-    this.trailTimer = 0.12;
+    this.trailSkill = false;
+    this.trailTimer = TRAIL_DURATION_MELEE_S;
     sfx.attackSwing();
     return true;
   }
@@ -124,11 +139,14 @@ export class Player {
     sfx.skillCast();
     if (index === 0) {
       this.skillCooldowns[0] = SKILL_COOLDOWNS.slash;
-      this.trailTimer = 0.25;
+      this.trailSkill = true;
+      this.trailTimer = TRAIL_DURATION_SKILL_S;
       return "slash";
     }
     if (index === 1) {
       this.skillCooldowns[1] = SKILL_COOLDOWNS.dash;
+      this.trailSkill = true;
+      this.trailTimer = TRAIL_DURATION_SKILL_S;
       this.position.addScaledVector(this.facing, 4);
       this.invulnTimer = 0.35;
       return "dash";

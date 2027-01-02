@@ -1,23 +1,43 @@
 import * as Tone from "tone";
 
+const VOICE_RETRIGGER_GAP_S = 0.005;
+
 /**
- * Master bus: pause-menu mute silences music and SFX together.
- * Music starts only after unlock() from a user gesture.
+ * Pooled Tone voices on shared buses — avoids per-hit `new Synth()` leaks that
+ * crackle and drop out under combat. Master limiter prevents inter-sample clip.
  */
 export class GameAudio {
   private ready = false;
   private musicStarted = false;
   private muted = false;
 
-  readonly master = new Tone.Gain(1).toDestination();
-  readonly sfxBus = new Tone.Gain(0.9).connect(this.master);
-  readonly musicBus = new Tone.Gain(0.42).connect(this.master);
+  private readonly master = new Tone.Gain(0.92).connect(new Tone.Limiter(-2).toDestination());
+  private readonly sfxBus = new Tone.Gain(0.75).connect(this.master);
+  private readonly musicBus = new Tone.Gain(0.38).connect(this.master);
+  private readonly sfxComp = new Tone.Compressor({ threshold: -22, ratio: 3, attack: 0.003, release: 0.12 }).connect(
+    this.sfxBus,
+  );
 
   private lastFootstep = 0;
+  private lastHitAt = 0;
+  private lastDeathAt = 0;
   private musicLoop: Tone.Loop | null = null;
   private drone: Tone.PolySynth | null = null;
   private lead: Tone.Synth | null = null;
   private reverb: Tone.Reverb | null = null;
+
+  private footSynth!: Tone.MembraneSynth;
+  private swingNoise!: Tone.NoiseSynth;
+  private swingMetal!: Tone.MetalSynth;
+  private hitThud!: Tone.MembraneSynth;
+  private hitScrape!: Tone.NoiseSynth;
+  private skillChime!: Tone.PolySynth;
+  private deathBell!: Tone.Synth;
+  private hurtNoise!: Tone.NoiseSynth;
+  private hurtTone!: Tone.Synth;
+  private uiBlip!: Tone.Synth;
+  private fanfare!: Tone.PolySynth;
+  private doomSynth!: Tone.Synth;
 
   readonly stats = {
     footstep: 0,
@@ -34,23 +54,108 @@ export class GameAudio {
   async unlock(): Promise<void> {
     if (this.ready) return;
     await Tone.start();
-    this.reverb = new Tone.Reverb({ decay: 2.8, wet: 0.28 }).connect(this.sfxBus);
+
+    this.reverb = new Tone.Reverb({ decay: 2.2, wet: 0.22 }).connect(this.sfxComp);
     await this.reverb.generate();
 
-    const musicRev = new Tone.Reverb({ decay: 4, wet: 0.45 }).connect(this.musicBus);
+    const swingFilter = new Tone.Filter(900, "bandpass").connect(this.sfxComp);
+    const scrapeFilter = new Tone.Filter(500, "lowpass").connect(this.sfxComp);
+    const hurtFilter = new Tone.Filter(350, "lowpass").connect(this.sfxComp);
+
+    this.footSynth = new Tone.MembraneSynth({
+      pitchDecay: 0.04,
+      octaves: 1.2,
+      envelope: { attack: 0.001, decay: 0.1, sustain: 0, release: 0.03 },
+    }).connect(this.sfxComp);
+    this.footSynth.volume.value = -28;
+
+    this.swingNoise = new Tone.NoiseSynth({
+      noise: { type: "pink" },
+      envelope: { attack: 0.002, decay: 0.07, sustain: 0, release: 0.02 },
+    }).connect(swingFilter);
+    this.swingNoise.volume.value = -16;
+
+    this.swingMetal = new Tone.MetalSynth({
+      envelope: { attack: 0.001, decay: 0.1, release: 0.02 },
+      harmonicity: 5.1,
+      modulationIndex: 18,
+      resonance: 2600,
+      octaves: 0.35,
+    }).connect(this.sfxComp);
+    this.swingMetal.volume.value = -24;
+
+    this.hitThud = new Tone.MembraneSynth({
+      pitchDecay: 0.02,
+      octaves: 0.7,
+      envelope: { attack: 0.001, decay: 0.12, sustain: 0, release: 0.04 },
+    }).connect(this.sfxComp);
+    this.hitThud.volume.value = -14;
+
+    this.hitScrape = new Tone.NoiseSynth({
+      noise: { type: "brown" },
+      envelope: { attack: 0.001, decay: 0.05, sustain: 0, release: 0.01 },
+    }).connect(scrapeFilter);
+    this.hitScrape.volume.value = -20;
+
+    this.skillChime = new Tone.PolySynth(Tone.Synth, {
+      oscillator: { type: "sine" },
+      envelope: { attack: 0.02, decay: 0.3, sustain: 0, release: 0.4 },
+    }).connect(this.reverb);
+    this.skillChime.maxPolyphony = 4;
+    this.skillChime.volume.value = -16;
+
+    this.deathBell = new Tone.Synth({
+      oscillator: { type: "sine" },
+      envelope: { attack: 0.01, decay: 0.55, sustain: 0, release: 0.6 },
+    }).connect(this.reverb);
+    this.deathBell.volume.value = -12;
+
+    this.hurtNoise = new Tone.NoiseSynth({
+      noise: { type: "white" },
+      envelope: { attack: 0.001, decay: 0.08, sustain: 0, release: 0.04 },
+    }).connect(hurtFilter);
+    this.hurtNoise.volume.value = -14;
+
+    this.hurtTone = new Tone.Synth({
+      oscillator: { type: "triangle" },
+      envelope: { attack: 0.005, decay: 0.1, sustain: 0, release: 0.05 },
+    }).connect(this.sfxComp);
+    this.hurtTone.volume.value = -22;
+
+    this.uiBlip = new Tone.Synth({
+      oscillator: { type: "sine" },
+      envelope: { attack: 0.001, decay: 0.07, sustain: 0, release: 0.04 },
+    }).connect(this.sfxComp);
+    this.uiBlip.volume.value = -24;
+
+    this.fanfare = new Tone.PolySynth(Tone.Synth, {
+      oscillator: { type: "triangle" },
+      envelope: { attack: 0.04, decay: 0.28, sustain: 0.15, release: 0.5 },
+    }).connect(this.sfxComp);
+    this.fanfare.maxPolyphony = 6;
+    this.fanfare.volume.value = -12;
+
+    this.doomSynth = new Tone.Synth({
+      oscillator: { type: "sawtooth" },
+      envelope: { attack: 0.15, decay: 0.7, sustain: 0, release: 1.2 },
+    }).connect(this.musicBus);
+    this.doomSynth.volume.value = -10;
+
+    const musicRev = new Tone.Reverb({ decay: 3.5, wet: 0.4 }).connect(this.musicBus);
     await musicRev.generate();
 
     this.drone = new Tone.PolySynth(Tone.Synth, {
       oscillator: { type: "sine" },
-      envelope: { attack: 1.2, decay: 0.3, sustain: 0.85, release: 2.5 },
+      envelope: { attack: 0.8, decay: 0.25, sustain: 0.7, release: 0.9 },
     }).connect(musicRev);
-    this.drone.volume.value = -16;
+    this.drone.maxPolyphony = 6;
+    this.drone.volume.value = -18;
 
     this.lead = new Tone.Synth({
       oscillator: { type: "triangle" },
-      envelope: { attack: 0.08, decay: 0.25, sustain: 0.15, release: 1.2 },
+      envelope: { attack: 0.06, decay: 0.2, sustain: 0.1, release: 0.35 },
     }).connect(musicRev);
-    this.lead.volume.value = -20;
+    this.lead.volume.value = -22;
 
     this.ready = true;
   }
@@ -65,7 +170,7 @@ export class GameAudio {
 
   setMuted(mute: boolean): void {
     this.muted = mute;
-    this.master.gain.rampTo(mute ? 0 : 1, 0.08);
+    this.master.gain.rampTo(mute ? 0 : 0.92, 0.08);
   }
 
   toggleMute(): boolean {
@@ -92,10 +197,11 @@ export class GameAudio {
     let step = 0;
 
     this.musicLoop = new Tone.Loop((time) => {
+      d.releaseAll(time);
       const chords = progression[step % progression.length]!;
-      d.triggerAttackRelease([...chords], "1.9n", time);
+      d.triggerAttackRelease([...chords], "1.5n", time, 0.55);
       const note = melody[step % melody.length];
-      if (note) l.triggerAttackRelease(note, "4n", time + 0.05, 0.35);
+      if (note) l.triggerAttackRelease(note, "8n", time + 0.05, 0.3);
       step++;
     }, "2n");
     this.musicLoop.start(0);
@@ -105,6 +211,7 @@ export class GameAudio {
 
   stopMusic(): void {
     this.musicLoop?.stop();
+    this.drone?.releaseAll();
     Tone.getTransport().stop();
     this.musicStarted = false;
   }
@@ -113,120 +220,72 @@ export class GameAudio {
     return this.ready && !this.muted;
   }
 
+  /**
+   * Monophonic Tone voices throw if restarted at the same timestamp, which happens when
+   * one swing hits several enemies. Stagger those starts so each one is valid and audible.
+   */
+  private nextVoiceStart(previous: number): number {
+    return Math.max(Tone.now(), previous + VOICE_RETRIGGER_GAP_S);
+  }
+
   footstep(): void {
     if (!this.gated()) return;
     const t = performance.now();
     if (t - this.lastFootstep < 280) return;
     this.lastFootstep = t;
     this.stats.footstep++;
-    const click = new Tone.MembraneSynth({
-      pitchDecay: 0.04,
-      octaves: 1.5,
-      envelope: { attack: 0.001, decay: 0.12, sustain: 0, release: 0.04 },
-    }).connect(this.sfxBus);
-    click.volume.value = -26;
-    click.triggerAttackRelease("C1", "16n");
+    this.footSynth.triggerAttackRelease("C1", "32n");
   }
 
   attackSwing(): void {
     if (!this.gated()) return;
     this.stats.attack++;
-    const noise = new Tone.NoiseSynth({
-      noise: { type: "pink" },
-      envelope: { attack: 0.002, decay: 0.08, sustain: 0, release: 0.02 },
-    }).connect(new Tone.Filter(900, "bandpass").connect(this.sfxBus));
-    noise.volume.value = -14;
-    noise.triggerAttackRelease("16n");
-    const ring = new Tone.MetalSynth({
-      envelope: { attack: 0.001, decay: 0.12, release: 0.02 },
-      harmonicity: 5.1,
-      modulationIndex: 20,
-      resonance: 2800,
-      octaves: 0.4,
-    }).connect(this.sfxBus);
-    ring.volume.value = -22;
-    ring.triggerAttackRelease("G2", "32n", Tone.now(), 0.4);
+    this.swingNoise.triggerAttackRelease("32n");
+    this.swingMetal.triggerAttackRelease("G2", "64n", Tone.now(), 0.35);
   }
 
   hit(): void {
     if (!this.gated()) return;
     this.stats.hit++;
-    const thud = new Tone.MembraneSynth({
-      pitchDecay: 0.02,
-      octaves: 0.8,
-    }).connect(this.sfxBus);
-    thud.volume.value = -12;
-    thud.triggerAttackRelease("G1", "16n");
-    const scrape = new Tone.NoiseSynth({
-      noise: { type: "brown" },
-      envelope: { attack: 0.001, decay: 0.06, sustain: 0, release: 0.01 },
-    }).connect(new Tone.Filter(500, "lowpass").connect(this.sfxBus));
-    scrape.volume.value = -18;
-    scrape.triggerAttackRelease("32n");
+    this.lastHitAt = this.nextVoiceStart(this.lastHitAt);
+    this.hitThud.triggerAttackRelease("G1", "32n", this.lastHitAt);
+    this.hitScrape.triggerAttackRelease("64n", this.lastHitAt);
   }
 
   skillCast(): void {
     if (!this.gated()) return;
     this.stats.skill++;
-    const now = Tone.now();
-    const chime = new Tone.PolySynth(Tone.Synth, {
-      oscillator: { type: "sine" },
-      envelope: { attack: 0.02, decay: 0.35, sustain: 0, release: 0.5 },
-    }).connect(this.reverb ?? this.sfxBus);
-    chime.volume.value = -14;
-    chime.triggerAttackRelease(["D4", "A4"], "8n", now);
+    this.skillChime.triggerAttackRelease(["D4", "A4"], "16n");
   }
 
   enemyDeath(): void {
     if (!this.gated()) return;
     this.stats.death++;
-    const now = Tone.now();
-    const bell = new Tone.Synth({
-      oscillator: { type: "sine" },
-      envelope: { attack: 0.01, decay: 0.6, sustain: 0, release: 0.8 },
-    }).connect(this.reverb ?? this.sfxBus);
-    bell.volume.value = -10;
-    bell.triggerAttackRelease("A2", "4n", now);
-    bell.frequency.exponentialRampTo(55, 0.5, now);
+    const at = (this.lastDeathAt = this.nextVoiceStart(this.lastDeathAt));
+    this.deathBell.triggerAttackRelease("A2", "8n", at);
+    this.deathBell.frequency.setValueAtTime(180, at);
+    this.deathBell.frequency.exponentialRampTo(55, 0.45, at);
   }
 
   playerHurt(): void {
     if (!this.gated()) return;
     this.stats.hurt++;
-    const slap = new Tone.NoiseSynth({
-      noise: { type: "white" },
-      envelope: { attack: 0.001, decay: 0.1, sustain: 0, release: 0.05 },
-    }).connect(new Tone.Filter(350, "lowpass").connect(this.sfxBus));
-    slap.volume.value = -10;
-    slap.triggerAttackRelease("16n");
-    const groan = new Tone.Oscillator({ type: "triangle", frequency: 90 }).connect(this.sfxBus);
-    groan.volume.value = -20;
-    groan.start();
-    groan.stop("+0.12");
+    this.hurtNoise.triggerAttackRelease("32n");
+    this.hurtTone.triggerAttackRelease("F2", "32n");
   }
 
   uiClick(): void {
     if (!this.gated()) return;
     this.stats.ui++;
-    const click = new Tone.Synth({
-      oscillator: { type: "sine" },
-      envelope: { attack: 0.001, decay: 0.08, sustain: 0, release: 0.05 },
-    }).connect(this.sfxBus);
-    click.volume.value = -22;
-    click.triggerAttackRelease("E5", "32n");
+    this.uiBlip.triggerAttackRelease("E5", "64n");
   }
 
   victory(): void {
     if (!this.gated()) return;
     this.stats.victory++;
     const now = Tone.now();
-    const fanfare = new Tone.PolySynth(Tone.Synth, {
-      oscillator: { type: "triangle" },
-      envelope: { attack: 0.05, decay: 0.3, sustain: 0.2, release: 0.6 },
-    }).connect(this.sfxBus);
-    fanfare.volume.value = -10;
     [["D3", "F3", "A3"], ["E3", "G3", "B3"], ["F3", "A3", "D4"]].forEach((ch, i) => {
-      fanfare.triggerAttackRelease(ch, "4n", now + i * 0.22);
+      this.fanfare.triggerAttackRelease(ch, "8n", now + i * 0.22, 0.6);
     });
   }
 
@@ -234,12 +293,8 @@ export class GameAudio {
     if (!this.gated()) return;
     this.stats.defeat++;
     const now = Tone.now();
-    const doom = new Tone.Synth({
-      oscillator: { type: "sawtooth" },
-      envelope: { attack: 0.2, decay: 0.8, sustain: 0, release: 1.5 },
-    }).connect(this.musicBus);
-    doom.volume.value = -8;
-    doom.triggerAttackRelease("D2", "2n", now);
-    doom.frequency.exponentialRampTo(36, 1.2, now);
+    this.doomSynth.triggerAttackRelease("D2", "2n", now);
+    this.doomSynth.frequency.setValueAtTime(73, now);
+    this.doomSynth.frequency.exponentialRampTo(36, 1.0, now);
   }
 }

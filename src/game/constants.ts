@@ -6,6 +6,26 @@ export const MELEE_DAMAGE = 18;
 export const MELEE_COOLDOWN = 0.45;
 export const SKILL_COOLDOWNS = { slash: 4, dash: 6, ward: 8 } as const;
 export const SKILL_DAMAGE = { slash: 35, dash: 12, ward: 0 } as const;
+export const SKILL_MELEE_RANGE_MUL = 1.4;
+
+export const HIT_STOP_TIME_SCALE = 0.15;
+export const HIT_STOP_DURATION_S = 0.07;
+export const CAMERA_SHAKE_DURATION_S = 0.18;
+export const CAMERA_SHAKE_INTENSITY = 0.38;
+export const DAMAGE_NUMBER_LIFETIME_S = 0.72;
+export const DAMAGE_NUMBER_RISE_PX_S = 52;
+export const DAMAGE_NUMBER_POOL_SIZE = 14;
+export const ENEMY_HIT_FLASH_DURATION_S = 0.14;
+export const ENEMY_HIT_SCALE_PUNCH = 1.2;
+export const ENEMY_FLASH_EMISSIVE = 0xcc8844;
+export const ENEMY_FLASH_EMISSIVE_INTENSITY = 0.85;
+
+export const TRAIL_DURATION_MELEE_S = 0.22;
+export const TRAIL_DURATION_SKILL_S = 0.38;
+export const TRAIL_FORWARD_OFFSET = 0.95;
+export const TRAIL_HEIGHT = 1.05;
+export const TRAIL_SCALE_MELEE: [number, number, number] = [1.65, 1, 1.25];
+export const TRAIL_SCALE_SKILL: [number, number, number] = [2.35, 1, 1.55];
 
 export const STORY_PREMISE = `Karanlık Lord Malveth, tacı zehir ve ihanetle aldı; saray küllü bir gölgeye döndü.
 Sen, kaçak veliaht Kaelen, tacın gölgesi altında hayatta kalan son soy dalısın.
