@@ -1,11 +1,4 @@
 import {
-  SHOP_HP_BONUS,
-  SHOP_MELEE_BONUS,
-  SHOP_MELEE_COST,
-  SHOP_SKILL_COST,
-  SHOP_SPEED_BONUS,
-  SHOP_SPEED_COST,
-  SHOP_INPUT_GRACE_S,
   SKILL_CD_RING_RADIUS_PX,
   SKILL_CD_RING_STROKE_PX,
   STORY_PREMISE,
@@ -13,8 +6,7 @@ import {
 import type { Player } from "@/game/entities/Player";
 import type { WaveManager } from "@/game/WaveManager";
 
-export type GamePhase = "title" | "playing" | "victory" | "defeat";
-export type ShopBuyId = "hp" | "melee" | "skill" | "speed";
+export type GamePhase = "title" | "playing" | "upgrade" | "victory" | "defeat";
 
 export class GameUI {
   readonly root: HTMLElement;
@@ -48,16 +40,6 @@ export class GameUI {
   private onMusicVolumeCb: ((linear01: number) => void) | null = null;
   private onSfxVolumeCb: ((linear01: number) => void) | null = null;
   private onRestartCb: (() => void) | null = null;
-  private onShopContinueCb: (() => void) | null = null;
-  private onShopBuyCb: ((item: ShopBuyId, skillIndex: number) => boolean) | null = null;
-  private goldShop: HTMLElement;
-  private shopGoldLabel: HTMLElement;
-  private shopSkillPick = 0;
-  private shopSkillBtns: HTMLButtonElement[] = [];
-  private shopBuyBtns: Record<ShopBuyId, HTMLButtonElement>;
-  private shopUiOpen = false;
-  private shopInputLocked = false;
-  private shopInputUnlockHandle = 0;
 
   constructor(container: HTMLElement) {
     this.root = document.createElement("div");
@@ -219,60 +201,6 @@ export class GameUI {
     this.root.appendChild(this.prepareBanner);
     this.prepareBannerSub = this.prepareBanner.querySelector("#prepare-banner-sub")!;
 
-    this.goldShop = document.createElement("div");
-    this.goldShop.id = "gold-shop";
-    this.goldShop.className =
-      "hidden absolute top-[58%] left-1/2 z-[16] w-full max-w-lg -translate-x-1/2 -translate-y-1/2 px-4 pointer-events-auto";
-    this.goldShop.innerHTML = `
-      <div class="hud-panel p-5 text-left">
-        <h3 class="font-display text-xl text-throne-gold text-center">Altın Dükkanı</h3>
-        <p id="shop-gold-balance" class="text-center text-amber-200 mt-2 mb-4">Altın: 0</p>
-        <div class="flex flex-col gap-2 text-sm">
-          <button type="button" id="shop-buy-hp" class="shop-buy px-3 py-2 border border-stone-600 text-stone-200 hover:bg-stone-800/40 text-left"></button>
-          <button type="button" id="shop-buy-melee" class="shop-buy px-3 py-2 border border-stone-600 text-stone-200 hover:bg-stone-800/40 text-left"></button>
-          <div class="border border-stone-700 rounded-sm p-2">
-            <p class="text-stone-400 text-xs mb-2">Beceri seç (1–3), sonra soğuma azalt:</p>
-            <div class="flex gap-2 justify-center mb-2">
-              <button type="button" data-skill-pick="0" class="shop-skill-pick px-3 py-1 border border-throne-gold/50 text-throne-gold text-sm">1 Kesik</button>
-              <button type="button" data-skill-pick="1" class="shop-skill-pick px-3 py-1 border border-stone-600 text-stone-300 text-sm">2 Sıçra</button>
-              <button type="button" data-skill-pick="2" class="shop-skill-pick px-3 py-1 border border-stone-600 text-stone-300 text-sm">3 Kalkan</button>
-            </div>
-            <button type="button" id="shop-buy-skill" class="shop-buy w-full px-3 py-2 border border-stone-600 text-stone-200 hover:bg-stone-800/40 text-left"></button>
-          </div>
-          <button type="button" id="shop-buy-speed" class="shop-buy px-3 py-2 border border-stone-600 text-stone-200 hover:bg-stone-800/40 text-left"></button>
-        </div>
-        <button type="button" id="shop-continue" class="mt-4 w-full px-6 py-2 border border-throne-gold text-throne-gold font-display hover:bg-throne-gold/10">Devam Et — Sonraki Dalga</button>
-      </div>
-    `;
-    this.root.appendChild(this.goldShop);
-    this.shopGoldLabel = this.goldShop.querySelector("#shop-gold-balance")!;
-    this.shopBuyBtns = {
-      hp: this.goldShop.querySelector("#shop-buy-hp")!,
-      melee: this.goldShop.querySelector("#shop-buy-melee")!,
-      skill: this.goldShop.querySelector("#shop-buy-skill")!,
-      speed: this.goldShop.querySelector("#shop-buy-speed")!,
-    };
-    this.shopSkillBtns = Array.from(
-      this.goldShop.querySelectorAll<HTMLButtonElement>(".shop-skill-pick"),
-    );
-    for (const btn of this.shopSkillBtns) {
-      btn.addEventListener("click", () => {
-        if (this.shopInputLocked) return;
-        this.shopSkillPick = Number(btn.dataset.skillPick ?? 0);
-        this.updateShopSkillPickUi();
-      });
-    }
-    for (const key of Object.keys(this.shopBuyBtns) as ShopBuyId[]) {
-      this.shopBuyBtns[key].addEventListener("click", () => {
-        if (this.shopInputLocked) return;
-        this.onShopBuyCb?.(key, this.shopSkillPick);
-      });
-    }
-    this.goldShop.querySelector("#shop-continue")!.addEventListener("click", () => {
-      if (this.shopInputLocked) return;
-      this.onShopContinueCb?.();
-    });
-
     this.overlay = document.createElement("div");
     this.overlay.className =
       "absolute inset-0 flex items-center justify-center bg-throne-shadow/90 pointer-events-auto";
@@ -330,107 +258,9 @@ export class GameUI {
     this.onRestartCb = handler;
   }
 
-  onShopContinue(handler: () => void): void {
-    this.onShopContinueCb = handler;
-  }
-
-  onShopBuy(handler: (item: ShopBuyId, skillIndex: number) => boolean): void {
-    this.onShopBuyCb = handler;
-  }
-
-  isShopOpen(): boolean {
-    return this.shopUiOpen;
-  }
-
-  showShop(show: boolean, player?: Player): void {
-    if (show) {
-      if (!player) return;
-      this.shopUiOpen = true;
-      this.prepareBanner.classList.add("hidden");
-      this.goldShop.classList.remove("hidden");
-      this.armShopInputGrace(player);
-      this.updateShopSkillPickUi();
-    } else {
-      this.shopUiOpen = false;
-      this.prepareBanner.classList.add("hidden");
-      this.clearShopInputGrace();
-      this.goldShop.classList.add("hidden");
-    }
-  }
-
-  /** @deprecated Use showShop(true, player) */
-  openGoldShop(player: Player): void {
-    this.showShop(true, player);
-  }
-
-  /** @deprecated Use showShop(false) */
-  closeGoldShop(): void {
-    this.showShop(false);
-  }
-
-  isShopInputLocked(): boolean {
-    return this.shopInputLocked;
-  }
-
-  private armShopInputGrace(player: Player): void {
-    this.clearShopInputGrace();
-    this.shopInputLocked = true;
-    this.goldShop.classList.add("pointer-events-none");
-    this.setShopButtonsDisabled(true);
-    this.shopInputUnlockHandle = window.setTimeout(() => {
-      this.shopInputLocked = false;
-      this.goldShop.classList.remove("pointer-events-none");
-      this.setShopButtonsDisabled(false);
-      this.refreshGoldShop(player);
-      this.shopInputUnlockHandle = 0;
-    }, SHOP_INPUT_GRACE_S * 1000);
-  }
-
-  private clearShopInputGrace(): void {
-    if (this.shopInputUnlockHandle) {
-      window.clearTimeout(this.shopInputUnlockHandle);
-      this.shopInputUnlockHandle = 0;
-    }
-    this.shopInputLocked = false;
-    this.goldShop.classList.remove("pointer-events-none");
-  }
-
-  private setShopButtonsDisabled(disabled: boolean): void {
-    for (const key of Object.keys(this.shopBuyBtns) as ShopBuyId[]) {
-      this.shopBuyBtns[key].disabled = disabled;
-    }
-    for (const btn of this.shopSkillBtns) {
-      btn.disabled = disabled;
-    }
-    (this.goldShop.querySelector("#shop-continue") as HTMLButtonElement).disabled = disabled;
-  }
-
-  private updateShopSkillPickUi(): void {
-    for (let i = 0; i < this.shopSkillBtns.length; i++) {
-      const btn = this.shopSkillBtns[i]!;
-      const on = i === this.shopSkillPick;
-      btn.className = on
-        ? "shop-skill-pick px-3 py-1 border border-throne-gold text-throne-gold text-sm ring-1 ring-throne-gold/60"
-        : "shop-skill-pick px-3 py-1 border border-stone-600 text-stone-300 text-sm";
-    }
-  }
-
-  refreshGoldShop(player: Player): void {
-    this.shopGoldLabel.textContent = `Altın: ${player.gold}`;
-    this.shopBuyBtns.hp.textContent = `Can ↑ +${SHOP_HP_BONUS} (maliyet: ${player.getHpShopCost()} altın)`;
-    this.shopBuyBtns.melee.textContent = `Yakın hasar +${SHOP_MELEE_BONUS} (${SHOP_MELEE_COST} altın)`;
-    this.shopBuyBtns.skill.textContent = `Seçili beceri soğuma −%15 (${SHOP_SKILL_COST} altın)`;
-    this.shopBuyBtns.speed.textContent = `Hareket hızı +${SHOP_SPEED_BONUS} (${SHOP_SPEED_COST} altın)`;
-
-    const setDisabled = (btn: HTMLButtonElement, afford: boolean) => {
-      btn.disabled = !afford;
-      btn.classList.toggle("opacity-40", !afford);
-      btn.classList.toggle("cursor-not-allowed", !afford);
-    };
-    setDisabled(this.shopBuyBtns.hp, player.gold >= player.getHpShopCost());
-    setDisabled(this.shopBuyBtns.melee, player.gold >= SHOP_MELEE_COST);
-    setDisabled(this.shopBuyBtns.skill, player.gold >= SHOP_SKILL_COST);
-    setDisabled(this.shopBuyBtns.speed, player.gold >= SHOP_SPEED_COST);
+  setArenaHudVisible(visible: boolean): void {
+    this.hud.classList.toggle("hidden", !visible);
+    if (!visible) this.prepareBanner.classList.add("hidden");
   }
 
   setMuteLabel(muted: boolean): void {
@@ -447,6 +277,10 @@ export class GameUI {
     if (phase === "title") {
       this.overlay.classList.remove("hidden");
       this.hud.classList.add("hidden");
+    } else if (phase === "upgrade") {
+      this.overlay.classList.add("hidden");
+      this.hud.classList.add("hidden");
+      this.prepareBanner.classList.add("hidden");
     } else {
       this.overlay.classList.add("hidden");
       this.hud.classList.remove("hidden");
@@ -492,12 +326,8 @@ export class GameUI {
     } else if (waves.betweenWaves) {
       this.waveText.textContent = `Dalga ${waves.defeatedWaves} / ${waves.totalWaves}`;
       this.waveText.className = "font-display text-throne-gold";
-      if (this.shopUiOpen) {
-        this.prepareBanner.classList.add("hidden");
-      } else {
-        this.prepareBanner.classList.remove("hidden");
-        this.prepareBannerSub.textContent = `Dalga ${waves.defeatedWaves} / ${waves.totalWaves} temizlendi — sonraki dalga geliyor`;
-      }
+      this.prepareBanner.classList.remove("hidden");
+      this.prepareBannerSub.textContent = `Dalga ${waves.defeatedWaves} / ${waves.totalWaves} temizlendi — yükseltme geliyor`;
     } else {
       this.waveText.textContent = `Dalga ${Math.min(waves.wave, waves.totalWaves)} / ${waves.totalWaves}`;
       this.waveText.className = "font-display text-throne-gold";
@@ -559,6 +389,10 @@ export class GameUI {
 
   hideToast(): void {
     this.toast.classList.add("hidden");
+  }
+
+  hidePrepareBanner(): void {
+    this.prepareBanner.classList.add("hidden");
   }
 
   waveAnnouncement(wave: number): void {

@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import type { MeshFactory } from "@/meshes/types";
 import { Enemy, type EnemyKind } from "./entities/Enemy";
-import { SHOP_OPEN_DELAY_S } from "./constants";
+import { UPGRADE_SCENE_DELAY_S } from "./constants";
 import { TOTAL_WAVES, buildWaveSpawns } from "./waves";
 
 export class WaveManager {
@@ -69,7 +69,7 @@ export class WaveManager {
     this.defeatedWaves = this.wave;
     if (this.wave < this.totalWaves) {
       this.betweenWaves = true;
-      this.interWaveTimer = SHOP_OPEN_DELAY_S;
+      this.interWaveTimer = UPGRADE_SCENE_DELAY_S;
     }
   }
 

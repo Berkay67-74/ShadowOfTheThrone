@@ -6,15 +6,20 @@ import {
   MELEE_RANGE,
   PLAYER_MAX_HP,
   PLAYER_SPEED,
-  SHOP_HP_BASE_COST,
-  SHOP_HP_BONUS,
-  SHOP_HP_COST_STEP,
-  SHOP_MELEE_BONUS,
-  SHOP_MELEE_COST,
-  SHOP_SKILL_COOLDOWN_MUL,
-  SHOP_SKILL_COST,
-  SHOP_SPEED_BONUS,
-  SHOP_SPEED_COST,
+  UPGRADE_HEAL_COST,
+  UPGRADE_HEAL_FRAC,
+  UPGRADE_HP_BONUS,
+  UPGRADE_HP_BASE_COST,
+  UPGRADE_HP_COST_STEP,
+  UPGRADE_MELEE_BONUS,
+  UPGRADE_MELEE_BASE_COST,
+  UPGRADE_MELEE_COST_STEP,
+  UPGRADE_SKILL_BASE_COST,
+  UPGRADE_SKILL_CD_MUL,
+  UPGRADE_SKILL_COST_STEP,
+  UPGRADE_SPEED_BONUS,
+  UPGRADE_SPEED_BASE_COST,
+  UPGRADE_SPEED_COST_STEP,
   SKILL_COOLDOWNS,
   SKILL_DAMAGE,
   TRAIL_DURATION_MELEE_S,
@@ -45,8 +50,12 @@ export class Player {
 
   meleeDamageBonus = 0;
   moveSpeedBonus = 0;
-  hpShopPurchases = 0;
-  /** Per-slot multiplier on base skill cooldown (stacking 0.85). */
+  hpUpgradePurchases = 0;
+  meleeUpgradePurchases = 0;
+  speedUpgradePurchases = 0;
+  skillUpgradePurchases: [number, number, number] = [0, 0, 0];
+  private healBoughtThisScene = false;
+  /** Per-slot multiplier on base skill cooldown (stacking per-skill reductions). */
   skillCooldownMul: [number, number, number] = [1, 1, 1];
 
   private trail: THREE.Mesh;
@@ -77,39 +86,88 @@ export class Player {
     return bases[index]! * this.skillCooldownMul[index]!;
   }
 
-  getHpShopCost(): number {
-    return SHOP_HP_BASE_COST + this.hpShopPurchases * SHOP_HP_COST_STEP;
+  beginUpgradeScene(): void {
+    this.healBoughtThisScene = false;
   }
 
-  tryBuyHp(): boolean {
-    const cost = this.getHpShopCost();
+  isHealBoughtThisScene(): boolean {
+    return this.healBoughtThisScene;
+  }
+
+  getMaxHpUpgradeCost(): number {
+    return UPGRADE_HP_BASE_COST + this.hpUpgradePurchases * UPGRADE_HP_COST_STEP;
+  }
+
+  getMeleeUpgradeCost(): number {
+    return UPGRADE_MELEE_BASE_COST + this.meleeUpgradePurchases * UPGRADE_MELEE_COST_STEP;
+  }
+
+  getSpeedUpgradeCost(): number {
+    return UPGRADE_SPEED_BASE_COST + this.speedUpgradePurchases * UPGRADE_SPEED_COST_STEP;
+  }
+
+  getSkillUpgradeCost(skillIndex: number): number {
+    const n = this.skillUpgradePurchases[skillIndex] ?? 0;
+    return UPGRADE_SKILL_BASE_COST + n * UPGRADE_SKILL_COST_STEP;
+  }
+
+  canBuyHealUpgrade(): boolean {
+    return !this.healBoughtThisScene && this.hp < this.maxHp - 0.5;
+  }
+
+  upgradeMaxHp(): boolean {
+    const cost = this.getMaxHpUpgradeCost();
     if (this.gold < cost) return false;
     this.gold -= cost;
-    this.hpShopPurchases++;
-    this.maxHp += SHOP_HP_BONUS;
-    this.hp += SHOP_HP_BONUS;
+    this.hpUpgradePurchases++;
+    this.maxHp += UPGRADE_HP_BONUS;
+    this.hp += UPGRADE_HP_BONUS;
     return true;
   }
 
-  tryBuyMelee(): boolean {
-    if (this.gold < SHOP_MELEE_COST) return false;
-    this.gold -= SHOP_MELEE_COST;
-    this.meleeDamageBonus += SHOP_MELEE_BONUS;
+  upgradeMeleeDamage(): boolean {
+    const cost = this.getMeleeUpgradeCost();
+    if (this.gold < cost) return false;
+    this.gold -= cost;
+    this.meleeUpgradePurchases++;
+    this.meleeDamageBonus += UPGRADE_MELEE_BONUS;
     return true;
   }
 
-  tryBuySkillCooldown(skillIndex: number): boolean {
+  reduceSkillCooldown(skillIndex: number): boolean {
     if (skillIndex < 0 || skillIndex > 2) return false;
-    if (this.gold < SHOP_SKILL_COST) return false;
-    this.gold -= SHOP_SKILL_COST;
-    this.skillCooldownMul[skillIndex] = this.skillCooldownMul[skillIndex]! * SHOP_SKILL_COOLDOWN_MUL;
+    const cost = this.getSkillUpgradeCost(skillIndex);
+    if (this.gold < cost) return false;
+    this.gold -= cost;
+    this.skillUpgradePurchases[skillIndex]!++;
+    this.skillCooldownMul[skillIndex] =
+      this.skillCooldownMul[skillIndex]! * UPGRADE_SKILL_CD_MUL[skillIndex]!;
     return true;
   }
 
-  tryBuySpeed(): boolean {
-    if (this.gold < SHOP_SPEED_COST) return false;
-    this.gold -= SHOP_SPEED_COST;
-    this.moveSpeedBonus += SHOP_SPEED_BONUS;
+  upgradeMoveSpeed(): boolean {
+    const cost = this.getSpeedUpgradeCost();
+    if (this.gold < cost) return false;
+    this.gold -= cost;
+    this.speedUpgradePurchases++;
+    this.moveSpeedBonus += UPGRADE_SPEED_BONUS;
+    return true;
+  }
+
+  upgradeHeal(): boolean {
+    if (!this.canBuyHealUpgrade() || this.gold < UPGRADE_HEAL_COST) return false;
+    this.gold -= UPGRADE_HEAL_COST;
+    this.healBoughtThisScene = true;
+    const add = this.maxHp * UPGRADE_HEAL_FRAC;
+    this.hp = Math.min(this.maxHp, this.hp + add);
+    return true;
+  }
+
+  areActionCooldownsIdle(): boolean {
+    if (this.meleeCooldown > 0) return false;
+    for (let i = 0; i < 3; i++) {
+      if (this.skillCooldowns[i]! > 0) return false;
+    }
     return true;
   }
 

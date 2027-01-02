@@ -7,7 +7,8 @@ import { World } from "./World";
 import { IsometricCamera } from "./IsometricCamera";
 import { Player } from "./entities/Player";
 import { WaveManager } from "./WaveManager";
-import { GameUI, type GamePhase, type ShopBuyId } from "@/ui/GameUI";
+import { GameUI, type GamePhase } from "@/ui/GameUI";
+import { UpgradeScene, type UpgradePurchaseId } from "@/ui/UpgradeScene";
 import {
   GOLD_MINIBOSS,
   MELEE_RANGE,
@@ -36,6 +37,7 @@ export class Game {
   private input: InputManager;
   private audio = new GameAudio();
   private ui: GameUI;
+  private upgradeScene: UpgradeScene;
   private phase: GamePhase = "title";
   private paused = false;
   private clock = new THREE.Clock();
@@ -44,7 +46,6 @@ export class Game {
   private escPrev = false;
   private lastWaveAnnounced = 0;
   private wasBetweenWaves = false;
-  private shopOpen = false;
   private victoryAwarded = false;
   private damageNumbers: DamageNumbers;
   private combatFeel: CombatFeel;
@@ -76,6 +77,7 @@ export class Game {
     this.isoCam = new IsometricCamera(1);
     this.input = new InputManager(this.canvas);
     this.ui = new GameUI(container);
+    this.upgradeScene = new UpgradeScene(container);
     this.damageNumbers = new DamageNumbers(container);
     this.combatFeel = new CombatFeel(this.isoCam, this.damageNumbers, this.canvas);
 
@@ -92,8 +94,8 @@ export class Game {
       this.audio.setSfxVolume(v);
     });
     this.ui.onRestart(() => this.restartRun());
-    this.ui.onShopContinue(() => this.closeShopAndSpawnWave());
-    this.ui.onShopBuy((item, skillIndex) => this.handleShopBuy(item, skillIndex));
+    this.upgradeScene.onContinue(() => this.leaveUpgradeAndSpawnWave());
+    this.upgradeScene.onBuy((id) => this.handleUpgradeBuy(id));
 
     this.resize();
     window.addEventListener("resize", () => this.resize());
@@ -119,8 +121,8 @@ export class Game {
     this.paused = false;
     this.ui.setPhase("playing");
     this.ui.showPauseMenu(false);
-    this.shopOpen = false;
-    this.ui.closeGoldShop();
+    this.upgradeScene.close();
+    this.phase = "playing";
     if (this.player) {
       this.player.hp = this.player.maxHp;
     }
@@ -178,43 +180,53 @@ export class Game {
     }
   }
 
-  private handleShopBuy(item: ShopBuyId, skillIndex: number): boolean {
-    if (this.ui.isShopInputLocked()) return false;
+  private handleUpgradeBuy(id: UpgradePurchaseId): boolean {
     let ok = false;
-    if (item === "hp") ok = this.player.tryBuyHp();
-    else if (item === "melee") ok = this.player.tryBuyMelee();
-    else if (item === "skill") ok = this.player.tryBuySkillCooldown(skillIndex);
-    else if (item === "speed") ok = this.player.tryBuySpeed();
+    if (id === "maxHp") ok = this.player.upgradeMaxHp();
+    else if (id === "melee") ok = this.player.upgradeMeleeDamage();
+    else if (id === "speed") ok = this.player.upgradeMoveSpeed();
+    else if (id === "heal") ok = this.player.upgradeHeal();
+    else if (id === "skill0") ok = this.player.reduceSkillCooldown(0);
+    else if (id === "skill1") ok = this.player.reduceSkillCooldown(1);
+    else if (id === "skill2") ok = this.player.reduceSkillCooldown(2);
     if (ok) {
       this.audio.uiClick();
-      this.ui.refreshGoldShop(this.player);
       this.ui.updateHud(this.player, this.waves);
     }
     return ok;
   }
 
-  private closeShopAndSpawnWave(): void {
-    this.shopOpen = false;
-    this.ui.showShop(false);
+  private leaveUpgradeAndSpawnWave(): void {
+    this.upgradeScene.close();
+    this.phase = "playing";
+    this.ui.setPhase("playing");
     this.audio.uiClick();
     this.waves.spawnWave();
     this.lastWaveAnnounced = this.waves.wave;
     this.ui.waveAnnouncement(this.waves.wave);
+    this.ui.updateHud(this.player, this.waves);
+    this.clock = new THREE.Clock();
   }
 
-  private canOpenShopNow(): boolean {
-    if (!this.waves.betweenWaves || this.shopOpen) return false;
+  private canEnterUpgradeScene(): boolean {
+    if (this.phase !== "playing" || this.upgradeScene.isOpen()) return false;
+    if (!this.waves.betweenWaves) return false;
     if (this.waves.defeatedWaves >= this.waves.totalWaves) return false;
-    if (this.waves.interWaveTimer > 0) return false;
+    const delayDone = this.waves.interWaveTimer <= 0;
+    const cdsIdle = this.player.areActionCooldownsIdle();
+    if (!delayDone && !cdsIdle) return false;
     if (this.input.isPrimaryAttackHeld()) return false;
     if (this.player.isCombatAnimActive()) return false;
     return true;
   }
 
-  private tryOpenShop(): void {
-    if (!this.canOpenShopNow()) return;
-    this.shopOpen = true;
-    this.ui.showShop(true, this.player);
+  private tryEnterUpgradeScene(): void {
+    if (!this.canEnterUpgradeScene()) return;
+    this.phase = "upgrade";
+    this.ui.setPhase("upgrade");
+    this.ui.hidePrepareBanner();
+    this.damageNumbers.hideAll();
+    this.upgradeScene.open(this.player);
   }
 
   getEnemyAimScreen(): { x: number; y: number } | null {
@@ -254,9 +266,7 @@ export class Game {
       wave: this.waves?.wave ?? 0,
       betweenWaves: this.waves?.betweenWaves ?? false,
       interWaveTimer: this.waves?.interWaveTimer ?? 0,
-      shopOpen: this.shopOpen,
-      shopUiOpen: this.ui.isShopOpen(),
-      shopInputLocked: this.ui.isShopInputLocked(),
+      upgradeSceneOpen: this.upgradeScene.isOpen(),
       attackHeld: this.input?.isPrimaryAttackHeld() ?? false,
       combatAnim: this.player?.isCombatAnimActive() ?? false,
       living: this.waves?.livingCount() ?? 0,
@@ -311,8 +321,8 @@ export class Game {
     this.waves.reset();
     this.lastWaveAnnounced = 1;
     this.wasBetweenWaves = false;
-    this.shopOpen = false;
-    this.ui.closeGoldShop();
+    this.upgradeScene.close();
+    this.ui.setPhase("playing");
     this.ui.waveAnnouncement(1);
     this.clock = new THREE.Clock();
   }
@@ -430,18 +440,17 @@ export class Game {
         this.inventoryKeyHeld = false;
       }
 
-      if (!this.shopOpen) {
-        this.player.update(simDt, move, clickMove, aim, this.audio);
-        this.world.clampPosition(this.player.position);
-        this.applyCombat(simDt);
-        this.waves.updateWaveState();
-        this.waves.tickInterWave(simDt);
-      }
+      this.player.update(simDt, move, clickMove, aim, this.audio);
+      this.world.clampPosition(this.player.position);
+      this.applyCombat(simDt);
+      this.waves.updateWaveState();
+      this.waves.tickInterWave(simDt);
+
       if (this.waves.betweenWaves && !this.wasBetweenWaves) {
         this.damageNumbers.hideAll();
       }
       this.wasBetweenWaves = this.waves.betweenWaves;
-      this.tryOpenShop();
+      this.tryEnterUpgradeScene();
 
       if (
         this.waves.wave !== this.lastWaveAnnounced &&
@@ -466,6 +475,10 @@ export class Game {
       }
 
       this.ui.updateHud(this.player, this.waves);
+      this.isoCam.follow(this.player.position);
+    }
+
+    if (this.phase === "upgrade" && this.player) {
       this.isoCam.follow(this.player.position);
     }
 

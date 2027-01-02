@@ -43,21 +43,25 @@ export const TRAIL_HEIGHT = 1.05;
 export const TRAIL_SCALE_MELEE: [number, number, number] = [1.65, 1, 1.25];
 export const TRAIL_SCALE_SKILL: [number, number, number] = [2.35, 1, 1.55];
 
-export const SHOP_HP_BASE_COST = 25;
-export const SHOP_HP_COST_STEP = 15;
-export const SHOP_MELEE_COST = 40;
-export const SHOP_SKILL_COST = 35;
-export const SHOP_SPEED_COST = 30;
-export const SHOP_HP_BONUS = 15;
-export const SHOP_MELEE_BONUS = 3;
-export const SHOP_SKILL_COOLDOWN_MUL = 0.85;
-export const SHOP_SPEED_BONUS = 0.5;
+export const UPGRADE_HP_BONUS = 15;
+export const UPGRADE_HP_BASE_COST = 25;
+export const UPGRADE_HP_COST_STEP = 10;
+export const UPGRADE_MELEE_BONUS = 3;
+export const UPGRADE_MELEE_BASE_COST = 40;
+export const UPGRADE_MELEE_COST_STEP = 8;
+export const UPGRADE_SPEED_BONUS = 0.4;
+export const UPGRADE_SPEED_BASE_COST = 30;
+export const UPGRADE_SPEED_COST_STEP = 5;
+export const UPGRADE_SKILL_BASE_COST = 32;
+export const UPGRADE_SKILL_COST_STEP = 6;
+/** Per-skill cooldown multiplier per purchase (Kesik, Sıçra, Kalkan). */
+export const UPGRADE_SKILL_CD_MUL: readonly [number, number, number] = [0.88, 0.87, 0.85];
+export const UPGRADE_HEAL_COST = 55;
+export const UPGRADE_HEAL_FRAC = 0.3;
 export const GOLD_MINIBOSS = 50;
 export const MINIBOSS_VISUAL_SCALE = 1.72;
-/** Min delay after wave clear before the gold shop may open. */
-export const SHOP_OPEN_DELAY_S = 0.7;
-/** Ignore shop clicks briefly after open (leftover attack clicks). */
-export const SHOP_INPUT_GRACE_S = 0.35;
+/** Min wait after wave clear before the upgrade scene. */
+export const UPGRADE_SCENE_DELAY_S = 0.5;
 
 export const STORY_PREMISE = `Karanlık Lord Malveth, tacı zehir ve ihanetle aldı; saray küllü bir gölgeye döndü.
 Sen, kaçak veliaht Kaelen, tacın gölgesi altında hayatta kalan son soy dalısın.
