@@ -5,6 +5,14 @@ export const MELEE_RANGE = 2.2;
 export const MELEE_DAMAGE = 18;
 export const MELEE_COOLDOWN = 0.45;
 export const SKILL_COOLDOWNS = { slash: 4, dash: 6, ward: 8 } as const;
+/** Slot order: 1 Kesik, 2 Sıçra, 3 Kalkan */
+export const SKILL_COOLDOWN_DURATION_S: readonly [number, number, number] = [
+  SKILL_COOLDOWNS.slash,
+  SKILL_COOLDOWNS.dash,
+  SKILL_COOLDOWNS.ward,
+];
+export const SKILL_CD_RING_RADIUS_PX = 24;
+export const SKILL_CD_RING_STROKE_PX = 4;
 export const SKILL_DAMAGE = { slash: 35, dash: 12, ward: 0 } as const;
 export const SKILL_MELEE_RANGE_MUL = 1.4;
 

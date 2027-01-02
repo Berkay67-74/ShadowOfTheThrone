@@ -24,10 +24,36 @@ body {
   @apply border border-throne-gold/40 bg-throne-shadow/85 backdrop-blur-sm rounded-sm shadow-lg;
 }
 
-.skill-ready {
-  @apply ring-2 ring-throne-gold shadow-[0_0_12px_rgba(201,162,39,0.5)];
+.skill-slot {
+  @apply relative overflow-hidden;
 }
 
-.skill-cooldown {
-  @apply opacity-50;
+.skill-cd-track {
+  stroke: rgba(41, 37, 36, 0.85);
+}
+
+.skill-cd-progress {
+  stroke: rgba(201, 162, 39, 0.95);
+  stroke-linecap: round;
+  transition: stroke-dashoffset 80ms linear;
+}
+
+.skill-slot.skill-ready {
+  @apply ring-2 ring-throne-gold;
+  animation: skill-ready-glow 2.2s ease-in-out infinite;
+}
+
+.skill-slot.skill-cooldown {
+  @apply ring-1 ring-stone-600/80;
+  animation: none;
+}
+
+@keyframes skill-ready-glow {
+  0%,
+  100% {
+    box-shadow: 0 0 10px rgba(201, 162, 39, 0.35);
+  }
+  50% {
+    box-shadow: 0 0 16px rgba(201, 162, 39, 0.72);
+  }
 }

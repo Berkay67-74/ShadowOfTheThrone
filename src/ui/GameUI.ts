@@ -1,4 +1,9 @@
-import { STORY_PREMISE } from "@/game/constants";
+import {
+  SKILL_CD_RING_RADIUS_PX,
+  SKILL_CD_RING_STROKE_PX,
+  SKILL_COOLDOWN_DURATION_S,
+  STORY_PREMISE,
+} from "@/game/constants";
 import type { Player } from "@/game/entities/Player";
 import type { WaveManager } from "@/game/WaveManager";
 
@@ -12,6 +17,10 @@ export class GameUI {
   private waveText: HTMLElement;
   private killsText: HTMLElement;
   private skillEls: HTMLElement[];
+  private skillRingProgress: SVGCircleElement[];
+  private skillCdDims: HTMLElement[];
+  private skillCdNums: HTMLElement[];
+  private readonly skillRingCirc: number;
   private overlay: HTMLElement;
   private charPanel: HTMLElement;
   private charList: HTMLElement;
@@ -49,25 +58,50 @@ export class GameUI {
     this.waveText = this.hud.querySelector("#wave-text")!;
     this.killsText = this.hud.querySelector("#kills-text")!;
 
+    this.skillRingCirc = 2 * Math.PI * SKILL_CD_RING_RADIUS_PX;
+    const dash = `${this.skillRingCirc} ${this.skillRingCirc}`;
+    const ringSvg = (idx: number) => `
+      <svg class="skill-cd-ring absolute inset-0 h-full w-full pointer-events-none" viewBox="0 0 56 56" aria-hidden="true">
+        <circle class="skill-cd-track" cx="28" cy="28" r="${SKILL_CD_RING_RADIUS_PX}" fill="none" stroke-width="${SKILL_CD_RING_STROKE_PX}" />
+        <circle class="skill-cd-progress" cx="28" cy="28" r="${SKILL_CD_RING_RADIUS_PX}" fill="none" stroke-width="${SKILL_CD_RING_STROKE_PX}"
+          stroke-dasharray="${dash}" stroke-dashoffset="${this.skillRingCirc}"
+          transform="rotate(-90 28 28)" data-skill-ring="${idx}" />
+      </svg>
+      <div class="skill-cd-dim absolute inset-0 rounded-sm bg-stone-950/60 pointer-events-none opacity-0" data-skill-dim="${idx}"></div>
+      <span class="skill-cd-num absolute inset-0 z-[2] flex items-center justify-center font-display text-xl text-amber-100 drop-shadow pointer-events-none opacity-0" data-skill-num="${idx}"></span>
+    `;
+
     const skills = document.createElement("div");
     skills.className =
       "absolute bottom-6 left-1/2 -translate-x-1/2 flex gap-3 pointer-events-auto";
     skills.innerHTML = `
       <div class="skill-slot hud-panel w-14 h-14 flex flex-col items-center justify-center skill-ready" data-skill="0">
-        <span class="text-throne-gold font-display">1</span>
-        <span class="text-[10px] text-stone-400">Kesik</span>
+        ${ringSvg(0)}
+        <span class="relative z-[1] text-throne-gold font-display">1</span>
+        <span class="relative z-[1] text-[10px] text-stone-400">Kesik</span>
       </div>
       <div class="skill-slot hud-panel w-14 h-14 flex flex-col items-center justify-center skill-ready" data-skill="1">
-        <span class="text-throne-gold font-display">2</span>
-        <span class="text-[10px] text-stone-400">Sıçra</span>
+        ${ringSvg(1)}
+        <span class="relative z-[1] text-throne-gold font-display">2</span>
+        <span class="relative z-[1] text-[10px] text-stone-400">Sıçra</span>
       </div>
       <div class="skill-slot hud-panel w-14 h-14 flex flex-col items-center justify-center skill-ready" data-skill="2">
-        <span class="text-throne-gold font-display">3</span>
-        <span class="text-[10px] text-stone-400">Kalkan</span>
+        ${ringSvg(2)}
+        <span class="relative z-[1] text-throne-gold font-display">3</span>
+        <span class="relative z-[1] text-[10px] text-stone-400">Kalkan</span>
       </div>
     `;
     this.root.appendChild(skills);
     this.skillEls = Array.from(skills.querySelectorAll(".skill-slot")) as HTMLElement[];
+    this.skillRingProgress = Array.from(
+      skills.querySelectorAll<SVGCircleElement>(".skill-cd-progress"),
+    );
+    this.skillCdDims = Array.from(
+      skills.querySelectorAll<HTMLElement>(".skill-cd-dim"),
+    );
+    this.skillCdNums = Array.from(
+      skills.querySelectorAll<HTMLElement>(".skill-cd-num"),
+    );
 
     const hints = document.createElement("p");
     hints.className =
@@ -197,18 +231,35 @@ export class GameUI {
     }
     this.killsText.textContent = `İmha: ${player.kills}`;
 
-    player.skillCooldowns.forEach((cd, i) => {
+    for (let i = 0; i < 3; i++) {
+      const cd = player.skillCooldowns[i]!;
       const el = this.skillEls[i]!;
+      const ring = this.skillRingProgress[i]!;
+      const dim = this.skillCdDims[i]!;
+      const num = this.skillCdNums[i]!;
+      const maxCd = SKILL_COOLDOWN_DURATION_S[i]!;
+
       if (cd > 0) {
         el.classList.add("skill-cooldown");
         el.classList.remove("skill-ready");
-        el.title = `${cd.toFixed(1)}s`;
+        const frac = cd / maxCd;
+        ring.style.strokeDashoffset = String(this.skillRingCirc * (1 - frac));
+        ring.style.opacity = "1";
+        dim.style.opacity = "1";
+        num.style.opacity = "1";
+        num.textContent = cd >= 1 ? String(Math.ceil(cd)) : cd.toFixed(1);
+        el.title = `${cd.toFixed(1)} sn bekleme`;
       } else {
         el.classList.remove("skill-cooldown");
         el.classList.add("skill-ready");
-        el.title = "";
+        ring.style.strokeDashoffset = String(0);
+        ring.style.opacity = "0";
+        dim.style.opacity = "0";
+        num.style.opacity = "0";
+        num.textContent = "";
+        el.title = "Hazır";
       }
-    });
+    }
 
     this.charList.innerHTML = player.inventory.map((i) => `<li>${i}</li>`).join("");
   }
