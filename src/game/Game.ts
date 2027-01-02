@@ -135,6 +135,20 @@ export class Game {
     if (this.player) this.ui.updateHud(this.player, this.waves);
   }
 
+  /** DEV: pull player and mini-boss into the same isometric frame for screenshots. */
+  debugFrameMinibossDemo(): void {
+    if (!import.meta.env.DEV || !this.player || !this.waves) return;
+    this.ui.hideToast();
+    this.player.position.set(1.5, 0, -6.5);
+    this.player.group.position.copy(this.player.position);
+    const boss = this.waves.enemies.find((e) => e.alive && e.kind === "miniboss");
+    if (boss) {
+      boss.position.set(-2, 0, -10.5);
+      boss.group.position.copy(boss.position);
+    }
+    this.isoCam.follow(this.player.position);
+  }
+
   private setPaused(p: boolean): void {
     if (this.phase !== "playing") return;
     this.paused = p;

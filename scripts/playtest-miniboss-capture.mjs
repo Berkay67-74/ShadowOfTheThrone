@@ -31,10 +31,13 @@ try {
   const base = process.env.SOT_DEV_URL ?? "http://localhost:5175/";
   await page.goto(base, { waitUntil: "networkidle" });
   await page.click("#btn-start");
-  await page.waitForTimeout(500);
+  await page.waitForTimeout(1700);
 
-  await page.evaluate(() => window.__sotGame?.debugSpawnWave6?.());
-  await page.waitForTimeout(600);
+  await page.evaluate(() => {
+    window.__sotGame?.debugSpawnWave6?.();
+    window.__sotGame?.debugFrameMinibossDemo?.();
+  });
+  await page.waitForTimeout(400);
 
   let snap = null;
   for (let i = 0; i < 80; i++) {

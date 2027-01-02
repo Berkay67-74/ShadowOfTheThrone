@@ -74,8 +74,11 @@ try {
     (afterBuy.maxHp ?? 0) > maxBefore &&
     (afterBuy.gold ?? 0) >= 0;
 
-  await page.evaluate(() => window.__sotGame?.debugSpawnWave6?.());
-  await page.waitForTimeout(600);
+  await page.evaluate(() => {
+    window.__sotGame?.debugSpawnWave6?.();
+    window.__sotGame?.debugFrameMinibossDemo?.();
+  });
+  await page.waitForTimeout(400);
   let miniState = null;
   for (let i = 0; i < 80; i++) {
     miniState = await state(page);

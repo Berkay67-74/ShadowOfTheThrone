@@ -489,6 +489,10 @@ export class GameUI {
     window.setTimeout(() => this.toast.classList.add("hidden"), ms);
   }
 
+  hideToast(): void {
+    this.toast.classList.add("hidden");
+  }
+
   waveAnnouncement(wave: number): void {
     if (wave <= 2) this.flashToast(`Dalga ${wave}`, 1500);
   }
