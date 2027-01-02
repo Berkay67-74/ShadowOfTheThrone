@@ -115,16 +115,24 @@ export class Game {
   /** DEV playtest helper — jump straight to the final wave. */
   debugSpawnWave6(): void {
     if (!import.meta.env.DEV || !this.waves) return;
-    for (const e of this.waves.enemies) e.group.removeFromParent();
-    this.waves.enemies = [];
+    this.phase = "playing";
+    this.paused = false;
+    this.ui.setPhase("playing");
+    this.ui.showPauseMenu(false);
     this.shopOpen = false;
     this.ui.closeGoldShop();
+    if (this.player) {
+      this.player.hp = this.player.maxHp;
+    }
+    for (const e of this.waves.enemies) e.group.removeFromParent();
+    this.waves.enemies = [];
     this.waves.wave = 5;
     this.waves.defeatedWaves = 5;
     this.waves.betweenWaves = false;
     this.waves.spawnWave();
     this.lastWaveAnnounced = 6;
     this.ui.waveAnnouncement(6);
+    if (this.player) this.ui.updateHud(this.player, this.waves);
   }
 
   private setPaused(p: boolean): void {

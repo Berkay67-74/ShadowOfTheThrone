@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { applyMinibossVisuals } from "./minibossStyle";
 import type { MeshFactory } from "./types";
 
 const lowPolyMat = (color: number, emissive = 0x000000, emissiveIntensity = 0) =>
@@ -72,28 +73,39 @@ export class ProceduralMeshes implements MeshFactory {
       skull.position.y = 1.15;
       g.add(skull);
     } else {
+      const isBoss = variant === "miniboss";
+      const bodyColor = isBoss ? 0x4a1218 : 0x3d3d3d;
+      const helmColor = isBoss ? 0x8b2030 : 0x6b6b6b;
       const body = new THREE.Mesh(
-        new THREE.BoxGeometry(0.7, 1.1, 0.5),
-        lowPolyMat(0x3d3d3d),
+        new THREE.BoxGeometry(isBoss ? 0.92 : 0.7, isBoss ? 1.35 : 1.1, isBoss ? 0.62 : 0.5),
+        lowPolyMat(bodyColor),
       );
-      body.position.y = 0.65;
+      body.position.y = isBoss ? 0.78 : 0.65;
       g.add(body);
       const helm = new THREE.Mesh(
-        new THREE.ConeGeometry(0.35, 0.4, 5),
-        lowPolyMat(0x6b6b6b),
+        new THREE.ConeGeometry(isBoss ? 0.48 : 0.35, isBoss ? 0.52 : 0.4, 5),
+        lowPolyMat(helmColor),
       );
-      helm.position.y = 1.35;
+      helm.position.y = isBoss ? 1.55 : 1.35;
       g.add(helm);
       const axe = new THREE.Mesh(
-        new THREE.BoxGeometry(0.5, 0.08, 0.15),
+        new THREE.BoxGeometry(isBoss ? 0.72 : 0.5, 0.08, 0.15),
         lowPolyMat(0x4a3728),
       );
-      axe.position.set(0.5, 0.9, 0);
+      axe.position.set(isBoss ? 0.62 : 0.5, isBoss ? 1.05 : 0.9, 0);
       g.add(axe);
+      if (isBoss) {
+        for (const side of [-1, 1]) {
+          const pauldron = new THREE.Mesh(
+            new THREE.BoxGeometry(0.35, 0.22, 0.4),
+            lowPolyMat(0x6b1824),
+          );
+          pauldron.position.set(side * 0.55, 1.15, 0);
+          g.add(pauldron);
+        }
+      }
     }
-    if (variant === "miniboss") {
-      g.scale.setScalar(1.35);
-    }
+    if (variant === "miniboss") applyMinibossVisuals(g);
     return g;
   }
 

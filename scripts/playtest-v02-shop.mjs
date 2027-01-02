@@ -75,16 +75,26 @@ try {
     (afterBuy.gold ?? 0) >= 0;
 
   await page.evaluate(() => window.__sotGame?.debugSpawnWave6?.());
-  await page.waitForTimeout(800);
-  for (let i = 0; i < 40; i++) {
-    const s = await state(page);
-    if (s?.wave === 6 && (s?.living ?? 0) > 0) break;
+  await page.waitForTimeout(600);
+  let miniState = null;
+  for (let i = 0; i < 80; i++) {
+    miniState = await state(page);
+    if (
+      miniState?.phase === "playing" &&
+      miniState?.wave === 6 &&
+      (miniState?.living ?? 0) > 0 &&
+      (miniState?.hp ?? 0) > 20
+    ) {
+      break;
+    }
     await page.waitForTimeout(50);
   }
   await page.screenshot({ path: shots.miniboss, fullPage: false });
-  const miniState = await state(page);
   ok =
-    purchaseOk && miniState?.wave === 6 && (miniState?.living ?? 0) > 0;
+    purchaseOk &&
+    miniState?.wave === 6 &&
+    (miniState?.living ?? 0) > 0 &&
+    (miniState?.hp ?? 0) > 20;
 
   console.log(
     JSON.stringify({ ok, purchaseOk, shopsSeen, maxBefore, afterBuy, miniState, shots }, null, 2),

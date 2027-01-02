@@ -197,6 +197,7 @@ export class GameUI {
     this.charList = this.charPanel.querySelector("#char-list")!;
 
     this.toast = document.createElement("div");
+    this.toast.id = "game-toast";
     this.toast.className =
       "absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 hud-panel px-6 py-3 hidden text-center font-display text-throne-gold";
     this.root.appendChild(this.toast);

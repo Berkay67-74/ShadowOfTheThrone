@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { ProceduralMeshes } from "./ProceduralMeshes";
+import { applyMinibossVisuals } from "./minibossStyle";
 import type { MeshFactory } from "./types";
 
 const MODELS: Record<string, string> = {
@@ -108,7 +109,7 @@ export async function createMeshFactory(): Promise<{
       if (t) {
         const g = t.clone(true);
         g.name = `enemy_${visual}`;
-        if (variant === "miniboss") g.scale.setScalar(1.35);
+        if (variant === "miniboss") applyMinibossVisuals(g);
         return g;
       }
       return fallback.createEnemyMesh(variant);
