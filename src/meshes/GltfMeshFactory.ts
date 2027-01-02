@@ -103,10 +103,12 @@ export async function createMeshFactory(): Promise<{
     },
     createEnemyMesh: (variant) => {
       const key = variant === "thrall" ? "enemy_thrall" : "enemy_knight";
+      const visual = variant;
       const t = templates[key];
       if (t) {
         const g = t.clone(true);
-        g.name = `enemy_${variant}`;
+        g.name = `enemy_${visual}`;
+        if (variant === "miniboss") g.scale.setScalar(1.35);
         return g;
       }
       return fallback.createEnemyMesh(variant);

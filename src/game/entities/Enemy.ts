@@ -9,7 +9,7 @@ import {
   ENEMY_HIT_SCALE_PUNCH,
 } from "../constants";
 
-export type EnemyKind = "thrall" | "knight";
+export type EnemyKind = "thrall" | "knight" | "miniboss";
 
 type EnemyFlashMaterial = THREE.MeshStandardMaterial | THREE.MeshLambertMaterial;
 
@@ -67,12 +67,18 @@ export class Enemy {
       this.damage = 8;
       this.speed = 3.5;
       this.attackInterval = 1.2;
-    } else {
+    } else if (kind === "knight") {
       this.hp = 80;
       this.maxHp = 80;
       this.damage = 11;
       this.speed = 2.8;
       this.attackInterval = 1.6;
+    } else {
+      this.hp = 220;
+      this.maxHp = 220;
+      this.damage = 16;
+      this.speed = 2.2;
+      this.attackInterval = 1.9;
     }
   }
 

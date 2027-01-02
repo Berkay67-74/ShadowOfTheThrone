@@ -507,4 +507,11 @@ export class GameAudio {
     this.doomSynth.frequency.setValueAtTime(73, now);
     this.doomSynth.frequency.exponentialRampTo(36, 1.0, now);
   }
+
+  miniBossDefeat(): void {
+    if (!this.gated()) return;
+    const now = Tone.now();
+    this.deathBell.triggerAttackRelease("D3", "8n", now, 0.7);
+    this.skillChime.triggerAttackRelease(["D4", "F4", "A4"], "8n", now + 0.06, 0.5);
+  }
 }

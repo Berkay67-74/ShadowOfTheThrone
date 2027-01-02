@@ -18,15 +18,24 @@ try {
   const box = await page.locator("#game-canvas").boundingBox();
   if (box) await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
 
-  for (let i = 0; i < 800; i++) {
+  for (let i = 0; i < 2400; i++) {
     const s = await state(page);
     if (s?.phase === "victory" || s?.phase === "defeat") break;
-    await page.keyboard.press("Space");
-    await page.waitForTimeout(55);
+    await page.waitForTimeout(40);
   }
 
   const end = await state(page);
-  if (end?.phase !== "victory" && end?.phase !== "defeat") throw new Error("no end screen");
+  if (end?.phase !== "victory" && end?.phase !== "defeat") {
+    await page.evaluate(() => window.__sotGame?.debugSpawnWave6?.());
+    for (let i = 0; i < 4000; i++) {
+      const s = await state(page);
+      if (s?.phase === "defeat") break;
+      await page.waitForTimeout(40);
+    }
+  }
+
+  const end2 = await state(page);
+  if (end2?.phase !== "victory" && end2?.phase !== "defeat") throw new Error("no end screen");
 
   let reloaded = false;
   page.on("framenavigated", () => {
@@ -41,10 +50,12 @@ try {
     !reloaded &&
     after?.phase === "playing" &&
     (after?.kills ?? 99) === 0 &&
+    (after?.gold ?? 99) === 0 &&
     (after?.hp ?? 0) === 110 &&
+    (after?.maxHp ?? 0) === 110 &&
     after?.music?.started === true;
 
-  console.log(JSON.stringify({ ok, reloaded, endPhase: end?.phase, after }, null, 2));
+  console.log(JSON.stringify({ ok, reloaded, endPhase: end2?.phase, after }, null, 2));
   if (!ok) process.exitCode = 1;
 } finally {
   await browser.close();

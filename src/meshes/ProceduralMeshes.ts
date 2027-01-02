@@ -53,11 +53,12 @@ export class ProceduralMeshes implements MeshFactory {
     return g;
   }
 
-  createEnemyMesh(variant: "thrall" | "knight"): THREE.Group {
+  createEnemyMesh(variant: "thrall" | "knight" | "miniboss"): THREE.Group {
     const g = new THREE.Group();
+    const meshVariant = variant === "miniboss" ? "knight" : variant;
     g.name = `enemy_${variant}`;
 
-    if (variant === "thrall") {
+    if (meshVariant === "thrall") {
       const body = new THREE.Mesh(
         new THREE.CylinderGeometry(0.3, 0.35, 1.0, 6),
         lowPolyMat(0x5c4033),
@@ -89,6 +90,9 @@ export class ProceduralMeshes implements MeshFactory {
       );
       axe.position.set(0.5, 0.9, 0);
       g.add(axe);
+    }
+    if (variant === "miniboss") {
+      g.scale.setScalar(1.35);
     }
     return g;
   }

@@ -7,8 +7,9 @@ import { World } from "./World";
 import { IsometricCamera } from "./IsometricCamera";
 import { Player } from "./entities/Player";
 import { WaveManager } from "./WaveManager";
-import { GameUI, type GamePhase } from "@/ui/GameUI";
+import { GameUI, type GamePhase, type ShopBuyId } from "@/ui/GameUI";
 import {
+  GOLD_MINIBOSS,
   MELEE_RANGE,
   SKILL_MELEE_RANGE_MUL,
 } from "./constants";
@@ -43,6 +44,7 @@ export class Game {
   private escPrev = false;
   private lastWaveAnnounced = 0;
   private wasBetweenWaves = false;
+  private shopOpen = false;
   private victoryAwarded = false;
   private damageNumbers: DamageNumbers;
   private combatFeel: CombatFeel;
@@ -90,6 +92,8 @@ export class Game {
       this.audio.setSfxVolume(v);
     });
     this.ui.onRestart(() => this.restartRun());
+    this.ui.onShopContinue(() => this.closeShopAndSpawnWave());
+    this.ui.onShopBuy((item, skillIndex) => this.handleShopBuy(item, skillIndex));
 
     this.resize();
     window.addEventListener("resize", () => this.resize());
@@ -108,6 +112,21 @@ export class Game {
     }
   }
 
+  /** DEV playtest helper — jump straight to the final wave. */
+  debugSpawnWave6(): void {
+    if (!import.meta.env.DEV || !this.waves) return;
+    for (const e of this.waves.enemies) e.group.removeFromParent();
+    this.waves.enemies = [];
+    this.shopOpen = false;
+    this.ui.closeGoldShop();
+    this.waves.wave = 5;
+    this.waves.defeatedWaves = 5;
+    this.waves.betweenWaves = false;
+    this.waves.spawnWave();
+    this.lastWaveAnnounced = 6;
+    this.ui.waveAnnouncement(6);
+  }
+
   private setPaused(p: boolean): void {
     if (this.phase !== "playing") return;
     this.paused = p;
@@ -124,9 +143,47 @@ export class Game {
     }
   }
 
-  private registerKill(enemy: { kind: "thrall" | "knight" }): void {
+  private registerKill(enemy: { kind: "thrall" | "knight" | "miniboss" }): void {
     this.player.kills++;
-    this.player.gold += enemy.kind === "knight" ? 15 : 5;
+    if (enemy.kind === "miniboss") {
+      this.player.gold += GOLD_MINIBOSS;
+      this.ui.flashToast("Avlu Muhafızı düştü!", 2800);
+      this.audio.miniBossDefeat();
+    } else if (enemy.kind === "knight") {
+      this.player.gold += 15;
+    } else {
+      this.player.gold += 5;
+    }
+  }
+
+  private handleShopBuy(item: ShopBuyId, skillIndex: number): boolean {
+    let ok = false;
+    if (item === "hp") ok = this.player.tryBuyHp();
+    else if (item === "melee") ok = this.player.tryBuyMelee();
+    else if (item === "skill") ok = this.player.tryBuySkillCooldown(skillIndex);
+    else if (item === "speed") ok = this.player.tryBuySpeed();
+    if (ok) {
+      this.audio.uiClick();
+      this.ui.refreshGoldShop(this.player);
+      this.ui.updateHud(this.player, this.waves);
+    }
+    return ok;
+  }
+
+  private closeShopAndSpawnWave(): void {
+    this.shopOpen = false;
+    this.ui.closeGoldShop();
+    this.audio.uiClick();
+    this.waves.spawnWave();
+    this.lastWaveAnnounced = this.waves.wave;
+    this.ui.waveAnnouncement(this.waves.wave);
+  }
+
+  private tryOpenShop(): void {
+    if (!this.waves.betweenWaves || this.shopOpen) return;
+    if (this.waves.defeatedWaves >= this.waves.totalWaves) return;
+    this.shopOpen = true;
+    this.ui.openGoldShop(this.player);
   }
 
   getEnemyAimScreen(): { x: number; y: number } | null {
@@ -159,6 +216,8 @@ export class Game {
       meshMode: this.meshMode,
       playerMeshCount: this.player?.group ? countMeshes(this.player.group) : 0,
       hp: p?.hp ?? 0,
+      maxHp: p?.maxHp ?? 0,
+      meleeDamage: p?.getMeleeDamage() ?? 0,
       kills: p?.kills ?? 0,
       gold: p?.gold ?? 0,
       wave: this.waves?.wave ?? 0,
@@ -215,6 +274,8 @@ export class Game {
     this.waves.reset();
     this.lastWaveAnnounced = 1;
     this.wasBetweenWaves = false;
+    this.shopOpen = false;
+    this.ui.closeGoldShop();
     this.ui.waveAnnouncement(1);
     this.clock = new THREE.Clock();
   }
@@ -332,14 +393,17 @@ export class Game {
         this.inventoryKeyHeld = false;
       }
 
-      this.player.update(simDt, move, clickMove, aim, this.audio);
-      this.world.clampPosition(this.player.position);
-      this.applyCombat(simDt);
-      this.waves.updateWaveState(simDt);
+      if (!this.shopOpen) {
+        this.player.update(simDt, move, clickMove, aim, this.audio);
+        this.world.clampPosition(this.player.position);
+        this.applyCombat(simDt);
+        this.waves.updateWaveState();
+      }
       if (this.waves.betweenWaves && !this.wasBetweenWaves) {
         this.damageNumbers.hideAll();
       }
       this.wasBetweenWaves = this.waves.betweenWaves;
+      this.tryOpenShop();
 
       if (
         this.waves.wave !== this.lastWaveAnnounced &&

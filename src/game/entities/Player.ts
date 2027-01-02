@@ -6,6 +6,15 @@ import {
   MELEE_RANGE,
   PLAYER_MAX_HP,
   PLAYER_SPEED,
+  SHOP_HP_BASE_COST,
+  SHOP_HP_BONUS,
+  SHOP_HP_COST_STEP,
+  SHOP_MELEE_BONUS,
+  SHOP_MELEE_COST,
+  SHOP_SKILL_COOLDOWN_MUL,
+  SHOP_SKILL_COST,
+  SHOP_SPEED_BONUS,
+  SHOP_SPEED_COST,
   SKILL_COOLDOWNS,
   SKILL_DAMAGE,
   TRAIL_DURATION_MELEE_S,
@@ -34,9 +43,17 @@ export class Player {
   gold = 0;
   inventory: string[] = ["Gölge Kılıcı", "Veliaht Pelerini", "Kırık Mühür x1"];
 
+  meleeDamageBonus = 0;
+  moveSpeedBonus = 0;
+  hpShopPurchases = 0;
+  /** Per-slot multiplier on base skill cooldown (stacking 0.85). */
+  skillCooldownMul: [number, number, number] = [1, 1, 1];
+
   private trail: THREE.Mesh;
   private trailTimer = 0;
   private trailSkill = false;
+  private readonly moveScratch = new THREE.Vector3();
+  private readonly lookScratch = new THREE.Vector3();
 
   constructor(meshFactory: MeshFactory, scene: THREE.Scene) {
     this.group = meshFactory.createPlayerMesh();
@@ -45,6 +62,55 @@ export class Player {
     this.trail = meshFactory.createWeaponTrailMesh();
     this.trail.visible = false;
     scene.add(this.trail);
+  }
+
+  getMoveSpeed(): number {
+    return PLAYER_SPEED + this.moveSpeedBonus;
+  }
+
+  getMeleeDamage(): number {
+    return MELEE_DAMAGE + this.meleeDamageBonus;
+  }
+
+  getSkillBaseCooldown(index: number): number {
+    const bases = [SKILL_COOLDOWNS.slash, SKILL_COOLDOWNS.dash, SKILL_COOLDOWNS.ward] as const;
+    return bases[index]! * this.skillCooldownMul[index]!;
+  }
+
+  getHpShopCost(): number {
+    return SHOP_HP_BASE_COST + this.hpShopPurchases * SHOP_HP_COST_STEP;
+  }
+
+  tryBuyHp(): boolean {
+    const cost = this.getHpShopCost();
+    if (this.gold < cost) return false;
+    this.gold -= cost;
+    this.hpShopPurchases++;
+    this.maxHp += SHOP_HP_BONUS;
+    this.hp += SHOP_HP_BONUS;
+    return true;
+  }
+
+  tryBuyMelee(): boolean {
+    if (this.gold < SHOP_MELEE_COST) return false;
+    this.gold -= SHOP_MELEE_COST;
+    this.meleeDamageBonus += SHOP_MELEE_BONUS;
+    return true;
+  }
+
+  tryBuySkillCooldown(skillIndex: number): boolean {
+    if (skillIndex < 0 || skillIndex > 2) return false;
+    if (this.gold < SHOP_SKILL_COST) return false;
+    this.gold -= SHOP_SKILL_COST;
+    this.skillCooldownMul[skillIndex] = this.skillCooldownMul[skillIndex]! * SHOP_SKILL_COOLDOWN_MUL;
+    return true;
+  }
+
+  tryBuySpeed(): boolean {
+    if (this.gold < SHOP_SPEED_COST) return false;
+    this.gold -= SHOP_SPEED_COST;
+    this.moveSpeedBonus += SHOP_SPEED_BONUS;
+    return true;
   }
 
   update(dt: number, moveInput: THREE.Vector2, clickTarget: THREE.Vector3 | null, aim: THREE.Vector3 | null, sfx: GameAudio): void {
@@ -59,28 +125,29 @@ export class Player {
     }
 
     let moving = false;
-    const dir = new THREE.Vector3(moveInput.x, 0, moveInput.y);
+    this.moveScratch.set(moveInput.x, 0, moveInput.y);
 
     if (clickTarget) {
       this.moveTarget = clickTarget.clone();
     }
 
     if (this.moveTarget) {
-      const to = this.moveTarget.clone().sub(this.position);
-      to.y = 0;
-      const dist = to.length();
+      this.lookScratch.copy(this.moveTarget).sub(this.position);
+      this.lookScratch.y = 0;
+      const dist = this.lookScratch.length();
       if (dist > 0.35) {
-        to.normalize();
-        dir.add(to);
+        this.lookScratch.multiplyScalar(1 / dist);
+        this.moveScratch.add(this.lookScratch);
         moving = true;
       } else {
         this.moveTarget = null;
       }
     }
 
-    if (dir.lengthSq() > 0) {
-      dir.normalize();
-      this.velocity.copy(dir.multiplyScalar(PLAYER_SPEED));
+    if (this.moveScratch.lengthSq() > 0) {
+      this.moveScratch.normalize();
+      const spd = this.getMoveSpeed();
+      this.velocity.copy(this.moveScratch).multiplyScalar(spd);
       this.position.addScaledVector(this.velocity, dt);
       moving = true;
     } else {
@@ -88,11 +155,11 @@ export class Player {
     }
 
     if (aim) {
-      const look = aim.clone().sub(this.position);
-      look.y = 0;
-      if (look.lengthSq() > 0.01) {
-        look.normalize();
-        this.facing.copy(look);
+      this.lookScratch.copy(aim).sub(this.position);
+      this.lookScratch.y = 0;
+      if (this.lookScratch.lengthSq() > 0.01) {
+        this.lookScratch.normalize();
+        this.facing.copy(this.lookScratch);
       }
     } else if (this.velocity.lengthSq() > 0.01) {
       this.facing.copy(this.velocity).normalize();
@@ -131,20 +198,20 @@ export class Player {
 
   getMeleeHitbox(): { center: THREE.Vector3; radius: number; damage: number } {
     const center = this.position.clone().addScaledVector(this.facing, MELEE_RANGE * 0.6);
-    return { center, radius: MELEE_RANGE, damage: MELEE_DAMAGE };
+    return { center, radius: MELEE_RANGE, damage: this.getMeleeDamage() };
   }
 
   useSkill(index: number, sfx: GameAudio): "slash" | "dash" | "ward" | null {
     if (this.skillCooldowns[index]! > 0) return null;
     sfx.skillCast();
     if (index === 0) {
-      this.skillCooldowns[0] = SKILL_COOLDOWNS.slash;
+      this.skillCooldowns[0] = this.getSkillBaseCooldown(0);
       this.trailSkill = true;
       this.trailTimer = TRAIL_DURATION_SKILL_S;
       return "slash";
     }
     if (index === 1) {
-      this.skillCooldowns[1] = SKILL_COOLDOWNS.dash;
+      this.skillCooldowns[1] = this.getSkillBaseCooldown(1);
       this.trailSkill = true;
       this.trailTimer = TRAIL_DURATION_SKILL_S;
       this.position.addScaledVector(this.facing, 4);
@@ -152,7 +219,7 @@ export class Player {
       return "dash";
     }
     if (index === 2) {
-      this.skillCooldowns[2] = SKILL_COOLDOWNS.ward;
+      this.skillCooldowns[2] = this.getSkillBaseCooldown(2);
       this.wardActive = true;
       this.wardTimer = 3;
       return "ward";
