@@ -8,7 +8,12 @@ import { IsometricCamera } from "./IsometricCamera";
 import { Player } from "./entities/Player";
 import { WaveManager } from "./WaveManager";
 import { GameUI, type GamePhase } from "@/ui/GameUI";
-import { MELEE_RANGE } from "./constants";
+import {
+  MELEE_RANGE,
+  SKILL_MELEE_RANGE_MUL,
+} from "./constants";
+import { CombatFeel } from "./CombatFeel";
+import { DamageNumbers } from "@/ui/DamageNumbers";
 
 function countMeshes(obj: THREE.Object3D): number {
   let n = 0;
@@ -38,6 +43,11 @@ export class Game {
   private escPrev = false;
   private lastWaveAnnounced = 0;
   private victoryAwarded = false;
+  private damageNumbers: DamageNumbers;
+  private combatFeel: CombatFeel;
+  private readonly meleeFacing = new THREE.Vector3();
+  private readonly toEnemy = new THREE.Vector3();
+  private readonly snapDir = new THREE.Vector3();
 
   static async create(container: HTMLElement): Promise<Game> {
     const { factory, mode } = await createMeshFactory();
@@ -63,6 +73,8 @@ export class Game {
     this.isoCam = new IsometricCamera(1);
     this.input = new InputManager(this.canvas);
     this.ui = new GameUI(container);
+    this.damageNumbers = new DamageNumbers(container);
+    this.combatFeel = new CombatFeel(this.isoCam, this.damageNumbers, this.canvas);
 
     this.ui.onPauseResume(() => this.setPaused(false));
     this.ui.onToggleMute(() => {
@@ -144,6 +156,11 @@ export class Game {
       sfx: { ...this.audio.stats },
       toneReady: this.audio.isReady(),
       toneContext: this.audio.getToneContextState(),
+      sfxTotal:
+        this.audio.stats.footstep +
+        this.audio.stats.attack +
+        this.audio.stats.hit +
+        this.audio.stats.hurt,
     };
   }
 
@@ -163,6 +180,7 @@ export class Game {
     }
 
     this.victoryAwarded = false;
+    this.combatFeel.reset();
     this.player = new Player(this.meshFactory, this.world.scene);
     this.waves = new WaveManager(this.world.scene, this.meshFactory);
     this.waves.onEnemyKilled = (enemy) => this.registerKill(enemy);
@@ -191,7 +209,10 @@ export class Game {
       if (pressed && !this.skillPressedPrev[i]) {
         const skill = this.player.useSkill(i, this.audio);
         if (skill === "slash") {
-          this.resolveMeleeHits(this.player.getSkillDamage("slash"), MELEE_RANGE * 1.4);
+          this.resolveMeleeHits(
+            this.player.getSkillDamage("slash"),
+            MELEE_RANGE * SKILL_MELEE_RANGE_MUL,
+          );
         } else if (skill === "dash") {
           this.resolveMeleeHits(this.player.getSkillDamage("dash"), MELEE_RANGE);
         }
@@ -208,38 +229,43 @@ export class Game {
     }
   }
 
-  private getMeleeFacing(): THREE.Vector3 {
-    const facing = this.player.facing.clone();
+  private computeMeleeFacing(): void {
+    this.meleeFacing.copy(this.player.facing);
     let nearestDist = Infinity;
-    let snap: THREE.Vector3 | null = null;
+    let haveSnap = false;
     for (const enemy of this.waves.enemies) {
       if (!enemy.alive) continue;
       const d = enemy.position.distanceTo(this.player.position);
       if (d > MELEE_RANGE * 1.15) continue;
       if (d < nearestDist) {
         nearestDist = d;
-        snap = enemy.position.clone().sub(this.player.position);
-        snap.y = 0;
+        this.snapDir.copy(enemy.position).sub(this.player.position);
+        this.snapDir.y = 0;
+        haveSnap = true;
       }
     }
-    if (snap && snap.lengthSq() > 0.0001) {
-      snap.normalize();
-      if (facing.dot(snap) > -0.15) return snap;
+    if (haveSnap && this.snapDir.lengthSq() > 0.0001) {
+      this.snapDir.normalize();
+      if (this.meleeFacing.dot(this.snapDir) > -0.15) {
+        this.meleeFacing.copy(this.snapDir);
+      }
     }
-    return facing;
   }
 
   private resolveMeleeHits(damage: number, range: number): void {
-    const facing = this.getMeleeFacing();
+    this.computeMeleeFacing();
     for (const enemy of this.waves.enemies) {
       if (!enemy.alive) continue;
-      const to = enemy.position.clone().sub(this.player.position);
-      to.y = 0;
-      const dist = to.length();
+      this.toEnemy.copy(enemy.position).sub(this.player.position);
+      this.toEnemy.y = 0;
+      const dist = this.toEnemy.length();
       if (dist > range) continue;
-      to.normalize();
-      if (facing.dot(to) < 0.1) continue;
+      if (dist > 0) {
+        const rawDot = this.meleeFacing.x * this.toEnemy.x + this.meleeFacing.z * this.toEnemy.z;
+        if (rawDot < 0.1 * dist) continue;
+      }
       enemy.takeDamage(damage, this.audio);
+      this.combatFeel.onPlayerHitEnemy(damage, enemy.position);
     }
   }
 
@@ -259,7 +285,8 @@ export class Game {
       return;
     }
 
-    const dt = Math.min(this.clock.getDelta(), 0.05);
+    const realDt = Math.min(this.clock.getDelta(), 0.05);
+    const simDt = this.phase === "playing" ? this.combatFeel.advance(realDt) : realDt;
 
     if (this.phase === "playing" && this.player) {
       const move = this.input.getMoveVector();
@@ -276,10 +303,10 @@ export class Game {
         this.inventoryKeyHeld = false;
       }
 
-      this.player.update(dt, move, clickMove, aim, this.audio);
+      this.player.update(simDt, move, clickMove, aim, this.audio);
       this.world.clampPosition(this.player.position);
-      this.applyCombat(dt);
-      this.waves.updateWaveState(dt);
+      this.applyCombat(simDt);
+      this.waves.updateWaveState(simDt);
 
       if (
         this.waves.wave !== this.lastWaveAnnounced &&

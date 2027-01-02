@@ -2,8 +2,22 @@ import * as THREE from "three";
 import type { MeshFactory } from "@/meshes/types";
 import type { Player } from "./Player";
 import type { GameAudio } from "@/audio/GameAudio";
+import {
+  ENEMY_FLASH_EMISSIVE,
+  ENEMY_FLASH_EMISSIVE_INTENSITY,
+  ENEMY_HIT_FLASH_DURATION_S,
+  ENEMY_HIT_SCALE_PUNCH,
+} from "../constants";
 
 export type EnemyKind = "thrall" | "knight";
+
+type EnemyFlashMaterial = THREE.MeshStandardMaterial | THREE.MeshLambertMaterial;
+
+function isEnemyFlashMaterial(material: THREE.Material): material is EnemyFlashMaterial {
+  return (
+    material instanceof THREE.MeshStandardMaterial || material instanceof THREE.MeshLambertMaterial
+  );
+}
 
 export class Enemy {
   readonly group: THREE.Group;
@@ -18,7 +32,10 @@ export class Enemy {
   alive = true;
   id: string;
   onKilled?: (enemy: Enemy) => void;
+
   private hitFlash = 0;
+  private readonly toPlayer = new THREE.Vector3();
+  private readonly flashMats: EnemyFlashMaterial[] = [];
 
   constructor(
     meshFactory: MeshFactory,
@@ -33,6 +50,16 @@ export class Enemy {
     this.position.copy(pos);
     this.group.position.copy(pos);
     scene.add(this.group);
+
+    this.group.traverse((c) => {
+      if (!(c instanceof THREE.Mesh)) return;
+      const mats = Array.isArray(c.material) ? c.material : [c.material];
+      for (const material of mats) {
+        if (!isEnemyFlashMaterial(material)) continue;
+        material.emissive.setHex(0x000000);
+        this.flashMats.push(material);
+      }
+    });
 
     if (kind === "thrall") {
       this.hp = 40;
@@ -53,18 +80,32 @@ export class Enemy {
     if (!this.alive) return false;
     if (this.hitFlash > 0) {
       this.hitFlash -= dt;
-      const s = this.hitFlash > 0 ? 1.08 : 1;
-      this.group.scale.setScalar(s);
+      const punch = this.hitFlash > 0 ? ENEMY_HIT_SCALE_PUNCH : 1;
+      this.group.scale.setScalar(punch);
+      const flashT = this.hitFlash / ENEMY_HIT_FLASH_DURATION_S;
+      const e = flashT > 0 ? ENEMY_FLASH_EMISSIVE_INTENSITY * flashT : 0;
+      for (let i = 0; i < this.flashMats.length; i++) {
+        const m = this.flashMats[i]!;
+        m.emissive.setHex(e > 0 ? ENEMY_FLASH_EMISSIVE : 0x000000);
+        m.emissiveIntensity = e;
+      }
+    } else if (this.group.scale.x !== 1) {
+      this.group.scale.setScalar(1);
+      for (let i = 0; i < this.flashMats.length; i++) {
+        const m = this.flashMats[i]!;
+        m.emissive.setHex(0x000000);
+        m.emissiveIntensity = 0;
+      }
     }
     if (this.attackCooldown > 0) this.attackCooldown -= dt;
 
-    const toPlayer = player.position.clone().sub(this.position);
-    toPlayer.y = 0;
-    const dist = toPlayer.length();
+    this.toPlayer.copy(player.position).sub(this.position);
+    this.toPlayer.y = 0;
+    const dist = this.toPlayer.length();
 
     if (dist > 1.1) {
-      toPlayer.normalize();
-      this.position.addScaledVector(toPlayer, this.speed * dt);
+      this.toPlayer.multiplyScalar(1 / dist);
+      this.position.addScaledVector(this.toPlayer, this.speed * dt);
     } else if (this.attackCooldown <= 0) {
       this.attackCooldown = this.attackInterval;
       return true;
@@ -72,7 +113,7 @@ export class Enemy {
 
     this.group.position.copy(this.position);
     if (dist > 0.01) {
-      this.group.rotation.y = Math.atan2(toPlayer.x, toPlayer.z);
+      this.group.rotation.y = Math.atan2(this.toPlayer.x, this.toPlayer.z);
     }
     return false;
   }
@@ -81,7 +122,7 @@ export class Enemy {
     if (!this.alive) return;
     this.hp -= amount;
     sfx.hit();
-    this.hitFlash = 0.08;
+    this.hitFlash = ENEMY_HIT_FLASH_DURATION_S;
     if (this.hp <= 0) {
       this.alive = false;
       sfx.enemyDeath();
