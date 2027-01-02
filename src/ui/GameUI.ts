@@ -20,6 +20,7 @@ export class GameUI {
   private skillRingProgress: SVGCircleElement[];
   private skillCdDims: HTMLElement[];
   private skillCdNums: HTMLElement[];
+  private skillKeys: HTMLElement[];
   private readonly skillRingCirc: number;
   private overlay: HTMLElement;
   private charPanel: HTMLElement;
@@ -68,7 +69,7 @@ export class GameUI {
           transform="rotate(-90 28 28)" data-skill-ring="${idx}" />
       </svg>
       <div class="skill-cd-dim absolute inset-0 rounded-sm bg-stone-950/60 pointer-events-none opacity-0" data-skill-dim="${idx}"></div>
-      <span class="skill-cd-num absolute inset-0 z-[2] flex items-center justify-center font-display text-xl text-amber-100 drop-shadow pointer-events-none opacity-0" data-skill-num="${idx}"></span>
+      <span class="skill-cd-num absolute left-0 right-0 top-2 z-[2] flex h-7 items-center justify-center font-display text-xl text-amber-100 drop-shadow pointer-events-none opacity-0" data-skill-num="${idx}"></span>
     `;
 
     const skills = document.createElement("div");
@@ -77,17 +78,17 @@ export class GameUI {
     skills.innerHTML = `
       <div class="skill-slot hud-panel w-14 h-14 flex flex-col items-center justify-center skill-ready" data-skill="0">
         ${ringSvg(0)}
-        <span class="relative z-[1] text-throne-gold font-display">1</span>
+        <span class="skill-key relative z-[1] h-7 flex items-center text-throne-gold font-display">1</span>
         <span class="relative z-[1] text-[10px] text-stone-400">Kesik</span>
       </div>
       <div class="skill-slot hud-panel w-14 h-14 flex flex-col items-center justify-center skill-ready" data-skill="1">
         ${ringSvg(1)}
-        <span class="relative z-[1] text-throne-gold font-display">2</span>
+        <span class="skill-key relative z-[1] h-7 flex items-center text-throne-gold font-display">2</span>
         <span class="relative z-[1] text-[10px] text-stone-400">Sıçra</span>
       </div>
       <div class="skill-slot hud-panel w-14 h-14 flex flex-col items-center justify-center skill-ready" data-skill="2">
         ${ringSvg(2)}
-        <span class="relative z-[1] text-throne-gold font-display">3</span>
+        <span class="skill-key relative z-[1] h-7 flex items-center text-throne-gold font-display">3</span>
         <span class="relative z-[1] text-[10px] text-stone-400">Kalkan</span>
       </div>
     `;
@@ -102,6 +103,7 @@ export class GameUI {
     this.skillCdNums = Array.from(
       skills.querySelectorAll<HTMLElement>(".skill-cd-num"),
     );
+    this.skillKeys = Array.from(skills.querySelectorAll<HTMLElement>(".skill-key"));
 
     const hints = document.createElement("p");
     hints.className =
@@ -237,6 +239,7 @@ export class GameUI {
       const ring = this.skillRingProgress[i]!;
       const dim = this.skillCdDims[i]!;
       const num = this.skillCdNums[i]!;
+      const key = this.skillKeys[i]!;
       const maxCd = SKILL_COOLDOWN_DURATION_S[i]!;
 
       if (cd > 0) {
@@ -246,6 +249,7 @@ export class GameUI {
         ring.style.strokeDashoffset = String(this.skillRingCirc * (1 - frac));
         ring.style.opacity = "1";
         dim.style.opacity = "1";
+        key.style.visibility = "hidden";
         num.style.opacity = "1";
         num.textContent = cd >= 1 ? String(Math.ceil(cd)) : cd.toFixed(1);
         el.title = `${cd.toFixed(1)} sn bekleme`;
@@ -255,6 +259,7 @@ export class GameUI {
         ring.style.strokeDashoffset = String(0);
         ring.style.opacity = "0";
         dim.style.opacity = "0";
+        key.style.visibility = "visible";
         num.style.opacity = "0";
         num.textContent = "";
         el.title = "Hazır";

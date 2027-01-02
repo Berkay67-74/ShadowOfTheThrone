@@ -12,11 +12,15 @@ const skillState = (page, idx) =>
     const slot = document.querySelector(`.skill-slot[data-skill="${i}"]`);
     if (!slot) return null;
     const num = slot.querySelector(".skill-cd-num");
+    const key = slot.querySelector(".skill-key");
+    const keyVis = key ? getComputedStyle(key).visibility : "visible";
     return {
       cooling: slot.classList.contains("skill-cooldown"),
       ready: slot.classList.contains("skill-ready"),
       numText: num?.textContent ?? "",
       numVisible: parseFloat(num?.style.opacity || "0") > 0.5,
+      keyHidden: keyVis === "hidden",
+      keyVisible: keyVis !== "hidden",
     };
   }, idx);
 
@@ -33,6 +37,11 @@ try {
   await page.goto(base, { waitUntil: "networkidle" });
   await page.click("#btn-start");
   await page.waitForTimeout(600);
+  const box = await page.locator("#game-canvas").boundingBox();
+  if (box) {
+    await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+  }
+  await page.waitForTimeout(80);
 
   await page.keyboard.press("1");
   await page.waitForTimeout(120);
@@ -55,8 +64,11 @@ try {
     cooling?.cooling === true &&
     cooling.ready === false &&
     cooling.numVisible === true &&
+    cooling.keyHidden === true &&
     ready?.ready === true &&
-    ready.cooling === false;
+    ready.cooling === false &&
+    ready.keyVisible === true &&
+    ready.numVisible === false;
 
   console.log(
     JSON.stringify(
