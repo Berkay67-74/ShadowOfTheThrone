@@ -179,6 +179,7 @@ export class Game {
   }
 
   private handleShopBuy(item: ShopBuyId, skillIndex: number): boolean {
+    if (this.ui.isShopInputLocked()) return false;
     let ok = false;
     if (item === "hp") ok = this.player.tryBuyHp();
     else if (item === "melee") ok = this.player.tryBuyMelee();
@@ -194,18 +195,26 @@ export class Game {
 
   private closeShopAndSpawnWave(): void {
     this.shopOpen = false;
-    this.ui.closeGoldShop();
+    this.ui.showShop(false);
     this.audio.uiClick();
     this.waves.spawnWave();
     this.lastWaveAnnounced = this.waves.wave;
     this.ui.waveAnnouncement(this.waves.wave);
   }
 
+  private canOpenShopNow(): boolean {
+    if (!this.waves.betweenWaves || this.shopOpen) return false;
+    if (this.waves.defeatedWaves >= this.waves.totalWaves) return false;
+    if (this.waves.interWaveTimer > 0) return false;
+    if (this.input.isPrimaryAttackHeld()) return false;
+    if (this.player.isCombatAnimActive()) return false;
+    return true;
+  }
+
   private tryOpenShop(): void {
-    if (!this.waves.betweenWaves || this.shopOpen) return;
-    if (this.waves.defeatedWaves >= this.waves.totalWaves) return;
+    if (!this.canOpenShopNow()) return;
     this.shopOpen = true;
-    this.ui.openGoldShop(this.player);
+    this.ui.showShop(true, this.player);
   }
 
   getEnemyAimScreen(): { x: number; y: number } | null {
@@ -244,6 +253,12 @@ export class Game {
       gold: p?.gold ?? 0,
       wave: this.waves?.wave ?? 0,
       betweenWaves: this.waves?.betweenWaves ?? false,
+      interWaveTimer: this.waves?.interWaveTimer ?? 0,
+      shopOpen: this.shopOpen,
+      shopUiOpen: this.ui.isShopOpen(),
+      shopInputLocked: this.ui.isShopInputLocked(),
+      attackHeld: this.input?.isPrimaryAttackHeld() ?? false,
+      combatAnim: this.player?.isCombatAnimActive() ?? false,
       living: this.waves?.livingCount() ?? 0,
       campaignVictory: this.waves?.isCampaignVictory() ?? false,
       muted: this.audio.isMuted(),
@@ -420,6 +435,7 @@ export class Game {
         this.world.clampPosition(this.player.position);
         this.applyCombat(simDt);
         this.waves.updateWaveState();
+        this.waves.tickInterWave(simDt);
       }
       if (this.waves.betweenWaves && !this.wasBetweenWaves) {
         this.damageNumbers.hideAll();

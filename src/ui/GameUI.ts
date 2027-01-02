@@ -5,6 +5,7 @@ import {
   SHOP_SKILL_COST,
   SHOP_SPEED_BONUS,
   SHOP_SPEED_COST,
+  SHOP_INPUT_GRACE_S,
   SKILL_CD_RING_RADIUS_PX,
   SKILL_CD_RING_STROKE_PX,
   STORY_PREMISE,
@@ -54,6 +55,9 @@ export class GameUI {
   private shopSkillPick = 0;
   private shopSkillBtns: HTMLButtonElement[] = [];
   private shopBuyBtns: Record<ShopBuyId, HTMLButtonElement>;
+  private shopUiOpen = false;
+  private shopInputLocked = false;
+  private shopInputUnlockHandle = 0;
 
   constructor(container: HTMLElement) {
     this.root = document.createElement("div");
@@ -253,16 +257,19 @@ export class GameUI {
     );
     for (const btn of this.shopSkillBtns) {
       btn.addEventListener("click", () => {
+        if (this.shopInputLocked) return;
         this.shopSkillPick = Number(btn.dataset.skillPick ?? 0);
         this.updateShopSkillPickUi();
       });
     }
     for (const key of Object.keys(this.shopBuyBtns) as ShopBuyId[]) {
       this.shopBuyBtns[key].addEventListener("click", () => {
+        if (this.shopInputLocked) return;
         this.onShopBuyCb?.(key, this.shopSkillPick);
       });
     }
     this.goldShop.querySelector("#shop-continue")!.addEventListener("click", () => {
+      if (this.shopInputLocked) return;
       this.onShopContinueCb?.();
     });
 
@@ -331,14 +338,71 @@ export class GameUI {
     this.onShopBuyCb = handler;
   }
 
-  openGoldShop(player: Player): void {
-    this.goldShop.classList.remove("hidden");
-    this.refreshGoldShop(player);
-    this.updateShopSkillPickUi();
+  isShopOpen(): boolean {
+    return this.shopUiOpen;
   }
 
+  showShop(show: boolean, player?: Player): void {
+    if (show) {
+      if (!player) return;
+      this.shopUiOpen = true;
+      this.prepareBanner.classList.add("hidden");
+      this.goldShop.classList.remove("hidden");
+      this.armShopInputGrace(player);
+      this.updateShopSkillPickUi();
+    } else {
+      this.shopUiOpen = false;
+      this.prepareBanner.classList.add("hidden");
+      this.clearShopInputGrace();
+      this.goldShop.classList.add("hidden");
+    }
+  }
+
+  /** @deprecated Use showShop(true, player) */
+  openGoldShop(player: Player): void {
+    this.showShop(true, player);
+  }
+
+  /** @deprecated Use showShop(false) */
   closeGoldShop(): void {
-    this.goldShop.classList.add("hidden");
+    this.showShop(false);
+  }
+
+  isShopInputLocked(): boolean {
+    return this.shopInputLocked;
+  }
+
+  private armShopInputGrace(player: Player): void {
+    this.clearShopInputGrace();
+    this.shopInputLocked = true;
+    this.goldShop.classList.add("pointer-events-none");
+    this.setShopButtonsDisabled(true);
+    this.shopInputUnlockHandle = window.setTimeout(() => {
+      this.shopInputLocked = false;
+      this.goldShop.classList.remove("pointer-events-none");
+      this.setShopButtonsDisabled(false);
+      this.refreshGoldShop(player);
+      this.shopInputUnlockHandle = 0;
+    }, SHOP_INPUT_GRACE_S * 1000);
+  }
+
+  private clearShopInputGrace(): void {
+    if (this.shopInputUnlockHandle) {
+      window.clearTimeout(this.shopInputUnlockHandle);
+      this.shopInputUnlockHandle = 0;
+    }
+    this.shopInputLocked = false;
+    this.goldShop.classList.remove("pointer-events-none");
+  }
+
+  private setShopButtonsDisabled(disabled: boolean): void {
+    for (const key of Object.keys(this.shopBuyBtns) as ShopBuyId[]) {
+      this.shopBuyBtns[key].disabled = disabled;
+    }
+    for (const btn of this.shopSkillBtns) {
+      btn.disabled = disabled;
+    }
+    (this.goldShop.querySelector("#shop-continue") as HTMLButtonElement).disabled = disabled;
   }
 
   private updateShopSkillPickUi(): void {
@@ -428,8 +492,12 @@ export class GameUI {
     } else if (waves.betweenWaves) {
       this.waveText.textContent = `Dalga ${waves.defeatedWaves} / ${waves.totalWaves}`;
       this.waveText.className = "font-display text-throne-gold";
-      this.prepareBanner.classList.remove("hidden");
-      this.prepareBannerSub.textContent = `Dalga ${waves.defeatedWaves} / ${waves.totalWaves} temizlendi — sonraki dalga geliyor`;
+      if (this.shopUiOpen) {
+        this.prepareBanner.classList.add("hidden");
+      } else {
+        this.prepareBanner.classList.remove("hidden");
+        this.prepareBannerSub.textContent = `Dalga ${waves.defeatedWaves} / ${waves.totalWaves} temizlendi — sonraki dalga geliyor`;
+      }
     } else {
       this.waveText.textContent = `Dalga ${Math.min(waves.wave, waves.totalWaves)} / ${waves.totalWaves}`;
       this.waveText.className = "font-display text-throne-gold";

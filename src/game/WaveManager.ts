@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import type { MeshFactory } from "@/meshes/types";
 import { Enemy, type EnemyKind } from "./entities/Enemy";
+import { SHOP_OPEN_DELAY_S } from "./constants";
 import { TOTAL_WAVES, buildWaveSpawns } from "./waves";
 
 export class WaveManager {
@@ -9,6 +10,8 @@ export class WaveManager {
   readonly totalWaves = TOTAL_WAVES;
   defeatedWaves = 0;
   betweenWaves = false;
+  /** Counts down after entering between-waves; shop waits until this hits 0. */
+  interWaveTimer = 0;
   onEnemyKilled?: (enemy: Enemy) => void;
 
   constructor(
@@ -22,6 +25,7 @@ export class WaveManager {
     this.wave = 0;
     this.defeatedWaves = 0;
     this.betweenWaves = false;
+    this.interWaveTimer = 0;
     this.spawnWave();
   }
 
@@ -33,6 +37,7 @@ export class WaveManager {
     if (this.wave >= this.totalWaves) return;
     this.wave++;
     this.betweenWaves = false;
+    this.interWaveTimer = 0;
     const spawns = buildWaveSpawns(this.wave);
     spawns.forEach((s, i) => {
       const id = `w${this.wave}-e${i}`;
@@ -64,6 +69,12 @@ export class WaveManager {
     this.defeatedWaves = this.wave;
     if (this.wave < this.totalWaves) {
       this.betweenWaves = true;
+      this.interWaveTimer = SHOP_OPEN_DELAY_S;
     }
+  }
+
+  tickInterWave(dt: number): void {
+    if (!this.betweenWaves || this.interWaveTimer <= 0) return;
+    this.interWaveTimer = Math.max(0, this.interWaveTimer - dt);
   }
 }

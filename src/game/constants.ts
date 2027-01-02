@@ -54,6 +54,10 @@ export const SHOP_SKILL_COOLDOWN_MUL = 0.85;
 export const SHOP_SPEED_BONUS = 0.5;
 export const GOLD_MINIBOSS = 50;
 export const MINIBOSS_VISUAL_SCALE = 1.72;
+/** Min delay after wave clear before the gold shop may open. */
+export const SHOP_OPEN_DELAY_S = 0.7;
+/** Ignore shop clicks briefly after open (leftover attack clicks). */
+export const SHOP_INPUT_GRACE_S = 0.35;
 
 export const STORY_PREMISE = `Karanlık Lord Malveth, tacı zehir ve ihanetle aldı; saray küllü bir gölgeye döndü.
 Sen, kaçak veliaht Kaelen, tacın gölgesi altında hayatta kalan son soy dalısın.

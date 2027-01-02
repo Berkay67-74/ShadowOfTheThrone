@@ -242,4 +242,9 @@ export class Player {
   isDead(): boolean {
     return this.hp <= 0;
   }
+
+  /** True while melee or skill weapon trail is still playing. */
+  isCombatAnimActive(): boolean {
+    return this.trailTimer > 0;
+  }
 }

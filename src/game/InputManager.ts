@@ -71,9 +71,12 @@ export class InputManager {
     return this.getAimPoint(camera);
   }
 
+  isPrimaryAttackHeld(): boolean {
+    return this.pointerDown || this.isDown("Space");
+  }
+
   consumePrimaryAttack(): boolean {
-    const held = this.pointerDown || this.isDown("Space");
-    return held;
+    return this.isPrimaryAttackHeld();
   }
 
   skillPressed(index: number): boolean {
