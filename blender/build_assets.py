@@ -2,10 +2,10 @@
 Procedural low-poly assets for Shadow of the Throne — run headless:
   blender --background --python blender/build_assets.py
 """
-import bpy
+import bpy # type: ignore
 import math
 import os
-from mathutils import Vector
+from mathutils import Vector # type: ignore
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT = os.path.join(ROOT, "public", "models")
