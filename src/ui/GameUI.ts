@@ -38,6 +38,7 @@ export class GameUI {
   private onMuteCb: (() => void) | null = null;
   private onMusicVolumeCb: ((linear01: number) => void) | null = null;
   private onSfxVolumeCb: ((linear01: number) => void) | null = null;
+  private onRestartCb: (() => void) | null = null;
 
   constructor(container: HTMLElement) {
     this.root = document.createElement("div");
@@ -230,8 +231,16 @@ export class GameUI {
     this.setSliderPct(this.sfxVolumeSlider, this.sfxVolumeValueLabel, linear01);
   }
 
-  showPauseMenu(show: boolean, _muted: boolean): void {
+  showPauseMenu(show: boolean, volumes?: { music: number; sfx: number }): void {
     this.pauseMenu.classList.toggle("hidden", !show);
+    if (show && volumes) {
+      this.setPauseMusicVolume(volumes.music);
+      this.setPauseSfxVolume(volumes.sfx);
+    }
+  }
+
+  onRestart(handler: () => void): void {
+    this.onRestartCb = handler;
   }
 
   setMuteLabel(muted: boolean): void {
@@ -254,19 +263,22 @@ export class GameUI {
     }
     if (phase === "victory" || phase === "defeat") {
       if (player && waves) this.updateHud(player, waves);
-      this.showEndScreen(phase);
+      this.showEndScreen(phase, player);
     }
   }
 
-  private showEndScreen(phase: "victory" | "defeat"): void {
+  private showEndScreen(phase: "victory" | "defeat", player?: Player): void {
     this.overlay.classList.remove("hidden");
     this.overlay.className =
       "absolute inset-0 flex items-center justify-center bg-throne-shadow/72 pointer-events-auto";
     const inner = this.overlay.querySelector("div")!;
     if (phase === "victory") {
+      const kills = player?.kills ?? 0;
+      const gold = player?.gold ?? 0;
       inner.innerHTML = `
         <h1 class="font-display text-3xl text-throne-gold mb-4">Avlu Temizlendi</h1>
-        <p class="text-stone-300 font-body mb-6">Muhafızlar düştü. Tahtın gölgesi inceldi — saray kapıları sana açılıyor. Bu dilim burada sona eriyor; yol devam edecek.</p>
+        <p class="text-stone-300 font-body mb-4">Muhafızlar düştü. Tahtın gölgesi inceldi — saray kapıları sana açılıyor. Bu dilim burada sona eriyor; yol devam edecek.</p>
+        <p class="text-amber-200/95 font-display text-lg mb-6">İmha: ${kills} · Altın: ${gold}</p>
         <button id="btn-restart" class="px-6 py-2 border border-throne-gold text-throne-gold font-display">Yeniden Dene</button>
       `;
     } else {
@@ -276,7 +288,7 @@ export class GameUI {
         <button id="btn-restart" class="px-6 py-2 border border-throne-gold text-throne-gold font-display">Yeniden Dene</button>
       `;
     }
-    inner.querySelector("#btn-restart")!.addEventListener("click", () => location.reload());
+    inner.querySelector("#btn-restart")!.addEventListener("click", () => this.onRestartCb?.());
   }
 
   updateHud(player: Player, waves: WaveManager): void {
@@ -285,10 +297,14 @@ export class GameUI {
     this.hpText.textContent = `${Math.ceil(player.hp)} / ${player.maxHp}`;
     if (waves.isCampaignVictory()) {
       this.waveText.textContent = `Dalga ${waves.totalWaves} / ${waves.totalWaves} — Temizlendi`;
+      this.waveText.className = "font-display text-throne-gold";
     } else if (waves.betweenWaves) {
       this.waveText.textContent = `Dalga ${waves.defeatedWaves} / ${waves.totalWaves} — Hazırlan`;
+      this.waveText.className =
+        "font-display text-lg text-amber-200 drop-shadow-[0_0_8px_rgba(251,191,36,0.45)]";
     } else {
       this.waveText.textContent = `Dalga ${Math.min(waves.wave, waves.totalWaves)} / ${waves.totalWaves}`;
+      this.waveText.className = "font-display text-throne-gold";
     }
     this.killsText.textContent = `İmha: ${player.kills}`;
     this.goldText.textContent = `Altın: ${player.gold}`;

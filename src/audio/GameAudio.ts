@@ -202,14 +202,14 @@ export class GameAudio {
       oscillator: { type: "sine" },
       envelope: { attack: 0.2, decay: 0.35, sustain: 0.75, release: 1.6 },
     }).connect(this.droneLayer);
-    this.bassDrone.volume.value = -12;
+    this.bassDrone.volume.value = -8;
 
     this.chordPad = new Tone.PolySynth(Tone.Synth, {
       oscillator: { type: "sine" },
       envelope: { attack: 1.4, decay: 0.45, sustain: 0.55, release: 2.2 },
     }).connect(this.droneLayer);
     this.chordPad.maxPolyphony = 4;
-    this.chordPad.volume.value = -18;
+    this.chordPad.volume.value = -14;
 
     const neyFilter = new Tone.Filter(1400, "lowpass").connect(this.motifLayer);
     neyFilter.Q.value = 0.7;
@@ -219,13 +219,13 @@ export class GameAudio {
       dampening: 4200,
       resonance: 0.82,
     }).connect(this.motifLayer);
-    this.lute.volume.value = -17;
+    this.lute.volume.value = -14;
 
     this.ney = new Tone.Synth({
       oscillator: { type: "sine" },
       envelope: { attack: 0.12, decay: 0.25, sustain: 0.45, release: 0.85 },
     }).connect(neyFilter);
-    this.ney.volume.value = -15;
+    this.ney.volume.value = -12;
 
     this.tabor = new Tone.MembraneSynth({
       pitchDecay: 0.008,
@@ -413,6 +413,12 @@ export class GameAudio {
     Tone.getTransport().stop();
     Tone.getTransport().loop = false;
     this.musicStarted = false;
+  }
+
+  restartMusic(): void {
+    if (!this.ready) return;
+    this.stopMusic();
+    this.startMusic();
   }
 
   /** Future combat layer: duck the melody while keeping drone (call from Game when needed). */

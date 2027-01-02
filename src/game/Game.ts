@@ -88,6 +88,7 @@ export class Game {
     this.ui.onSfxVolumeChange((v) => {
       this.audio.setSfxVolume(v);
     });
+    this.ui.onRestart(() => this.restartRun());
 
     this.resize();
     window.addEventListener("resize", () => this.resize());
@@ -109,12 +110,11 @@ export class Game {
   private setPaused(p: boolean): void {
     if (this.phase !== "playing") return;
     this.paused = p;
-    this.ui.showPauseMenu(p, this.audio.isMuted());
+    this.ui.showPauseMenu(
+      p,
+      p ? { music: this.audio.getMusicVolume(), sfx: this.audio.getSfxVolume() } : undefined,
+    );
     this.ui.setMuteLabel(this.audio.isMuted());
-    if (p) {
-      this.ui.setPauseMusicVolume(this.audio.getMusicVolume());
-      this.ui.setPauseSfxVolume(this.audio.getSfxVolume());
-    }
     if (p) this.audio.uiClick();
     else {
       this.clock = new THREE.Clock();
@@ -180,6 +180,13 @@ export class Game {
     };
   }
 
+  private restartRun(): void {
+    this.ui.showPauseMenu(false);
+    this.audio.restartMusic();
+    this.audio.uiClick();
+    this.startRun();
+  }
+
   private startRun(): void {
     this.phase = "playing";
     this.paused = false;
@@ -196,6 +203,7 @@ export class Game {
     }
 
     this.victoryAwarded = false;
+    this.damageNumbers.hideAll();
     this.combatFeel.reset();
     this.player = new Player(this.meshFactory, this.world.scene);
     this.waves = new WaveManager(this.world.scene, this.meshFactory);

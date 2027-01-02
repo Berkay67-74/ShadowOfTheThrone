@@ -3,7 +3,7 @@ export const AUDIO_MASTER_PEAK = 0.92;
 export const AUDIO_VOLUME_SESSION_KEY = "sot-master-volume";
 export const AUDIO_MUSIC_VOLUME_SESSION_KEY = "sot-music-volume";
 export const AUDIO_SFX_VOLUME_SESSION_KEY = "sot-sfx-volume";
-export const AUDIO_MUSIC_BUS_BASE = 0.42;
+export const AUDIO_MUSIC_BUS_BASE = 0.62;
 export const AUDIO_SFX_BUS_BASE = 0.75;
 
 export const ARENA_SIZE = 28;

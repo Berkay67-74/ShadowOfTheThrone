@@ -6,3 +6,4 @@ dist
 .cursor
 .vscode
 playtest-media
+*.tsbuildinfo
