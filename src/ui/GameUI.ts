@@ -27,6 +27,8 @@ export class GameUI {
   private charPanel: HTMLElement;
   private charList: HTMLElement;
   private toast: HTMLElement;
+  private prepareBanner: HTMLElement;
+  private prepareBannerSub: HTMLElement;
   private inventoryOpen = false;
   private pauseMenu: HTMLElement;
   private muteBtn: HTMLButtonElement;
@@ -186,6 +188,19 @@ export class GameUI {
       "absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 hud-panel px-6 py-3 hidden text-center font-display text-throne-gold";
     this.root.appendChild(this.toast);
 
+    this.prepareBanner = document.createElement("div");
+    this.prepareBanner.id = "prepare-banner";
+    this.prepareBanner.className =
+      "hidden absolute top-[42%] left-1/2 z-[12] w-full max-w-md -translate-x-1/2 -translate-y-1/2 px-6 pointer-events-none";
+    this.prepareBanner.innerHTML = `
+      <div class="hud-panel border-2 border-amber-300/55 px-10 py-7 text-center shadow-[0_0_28px_rgba(251,191,36,0.4)]">
+        <p class="font-display text-4xl text-amber-100 tracking-wide drop-shadow">Hazırlan</p>
+        <p id="prepare-banner-sub" class="mt-2 text-base text-stone-200">Sonraki dalga geliyor…</p>
+      </div>
+    `;
+    this.root.appendChild(this.prepareBanner);
+    this.prepareBannerSub = this.prepareBanner.querySelector("#prepare-banner-sub")!;
+
     this.overlay = document.createElement("div");
     this.overlay.className =
       "absolute inset-0 flex items-center justify-center bg-throne-shadow/90 pointer-events-auto";
@@ -296,15 +311,18 @@ export class GameUI {
     this.hpBar.style.width = `${pct}%`;
     this.hpText.textContent = `${Math.ceil(player.hp)} / ${player.maxHp}`;
     if (waves.isCampaignVictory()) {
+      this.prepareBanner.classList.add("hidden");
       this.waveText.textContent = `Dalga ${waves.totalWaves} / ${waves.totalWaves} — Temizlendi`;
       this.waveText.className = "font-display text-throne-gold";
     } else if (waves.betweenWaves) {
-      this.waveText.textContent = `Dalga ${waves.defeatedWaves} / ${waves.totalWaves} — Hazırlan`;
-      this.waveText.className =
-        "font-display text-lg text-amber-200 drop-shadow-[0_0_8px_rgba(251,191,36,0.45)]";
+      this.waveText.textContent = `Dalga ${waves.defeatedWaves} / ${waves.totalWaves}`;
+      this.waveText.className = "font-display text-throne-gold";
+      this.prepareBanner.classList.remove("hidden");
+      this.prepareBannerSub.textContent = `Dalga ${waves.defeatedWaves} / ${waves.totalWaves} temizlendi — sonraki dalga geliyor`;
     } else {
       this.waveText.textContent = `Dalga ${Math.min(waves.wave, waves.totalWaves)} / ${waves.totalWaves}`;
       this.waveText.className = "font-display text-throne-gold";
+      this.prepareBanner.classList.add("hidden");
     }
     this.killsText.textContent = `İmha: ${player.kills}`;
     this.goldText.textContent = `Altın: ${player.gold}`;

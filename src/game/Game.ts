@@ -110,6 +110,7 @@ export class Game {
   private setPaused(p: boolean): void {
     if (this.phase !== "playing") return;
     this.paused = p;
+    if (p) this.damageNumbers.hideAll();
     this.ui.showPauseMenu(
       p,
       p ? { music: this.audio.getMusicVolume(), sfx: this.audio.getSfxVolume() } : undefined,
@@ -291,7 +292,7 @@ export class Game {
         if (rawDot < 0.1 * dist) continue;
       }
       enemy.takeDamage(damage, this.audio);
-      this.combatFeel.onPlayerHitEnemy(damage, enemy.position);
+      if (!this.paused) this.combatFeel.onPlayerHitEnemy(damage, enemy.position);
     }
   }
 
