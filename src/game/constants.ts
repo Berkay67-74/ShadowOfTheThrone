@@ -1,3 +1,6 @@
+export const AUDIO_MASTER_PEAK = 0.92;
+export const AUDIO_VOLUME_SESSION_KEY = "sot-master-volume";
+
 export const ARENA_SIZE = 28;
 export const PLAYER_SPEED = 7;
 export const PLAYER_MAX_HP = 110;

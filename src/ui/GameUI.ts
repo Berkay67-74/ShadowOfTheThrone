@@ -30,8 +30,11 @@ export class GameUI {
   private inventoryOpen = false;
   private pauseMenu: HTMLElement;
   private muteBtn: HTMLButtonElement;
+  private volumeSlider: HTMLInputElement;
+  private volumeValueLabel: HTMLElement;
   private onResumeCb: (() => void) | null = null;
   private onMuteCb: (() => void) | null = null;
+  private onVolumeCb: ((linear01: number) => void) | null = null;
 
   constructor(container: HTMLElement) {
     this.root = document.createElement("div");
@@ -122,17 +125,31 @@ export class GameUI {
       <div class="hud-panel px-10 py-8 text-center max-w-md">
         <h2 class="font-display text-2xl text-throne-gold mb-2">Duraklatıldı</h2>
         <p class="text-stone-400 text-sm mb-6">Shadow of the Throne</p>
-        <div class="flex flex-col gap-3">
-          <button id="btn-resume" class="px-6 py-2 border border-throne-gold text-throne-gold font-display hover:bg-throne-gold/10">Devam Et</button>
-          <button id="btn-mute" class="px-6 py-2 border border-stone-600 text-stone-300 font-display hover:bg-stone-800/50">Ses: Açık</button>
+        <div class="flex flex-col gap-3 items-stretch text-left">
+          <label class="text-stone-300 text-sm font-display">
+            <span class="flex justify-between mb-1">
+              <span>Ses düzeyi</span>
+              <span id="pause-volume-value" class="text-throne-gold tabular-nums">100%</span>
+            </span>
+            <input id="pause-volume" type="range" min="0" max="100" value="100" step="1" class="w-full accent-throne-gold h-2 cursor-pointer" />
+          </label>
+          <button id="btn-resume" class="px-6 py-2 border border-throne-gold text-throne-gold font-display hover:bg-throne-gold/10 text-center">Devam Et</button>
+          <button id="btn-mute" class="px-6 py-2 border border-stone-600 text-stone-300 font-display hover:bg-stone-800/50 text-center">Ses: Açık</button>
         </div>
         <p class="text-xs text-stone-500 mt-6">Esc — devam</p>
       </div>
     `;
     this.root.appendChild(this.pauseMenu);
     this.muteBtn = this.pauseMenu.querySelector("#btn-mute")!;
+    this.volumeSlider = this.pauseMenu.querySelector("#pause-volume")!;
+    this.volumeValueLabel = this.pauseMenu.querySelector("#pause-volume-value")!;
     this.pauseMenu.querySelector("#btn-resume")!.addEventListener("click", () => this.onResumeCb?.());
     this.muteBtn.addEventListener("click", () => this.onMuteCb?.());
+    this.volumeSlider.addEventListener("input", () => {
+      const v = Number(this.volumeSlider.value) / 100;
+      this.volumeValueLabel.textContent = `${this.volumeSlider.value}%`;
+      this.onVolumeCb?.(v);
+    });
 
     this.charPanel = document.createElement("div");
     this.charPanel.className =
@@ -172,6 +189,16 @@ export class GameUI {
 
   onToggleMute(handler: () => void): void {
     this.onMuteCb = handler;
+  }
+
+  onVolumeChange(handler: (linear01: number) => void): void {
+    this.onVolumeCb = handler;
+  }
+
+  setPauseVolume(linear01: number): void {
+    const pct = Math.round(Math.min(1, Math.max(0, linear01)) * 100);
+    this.volumeSlider.value = String(pct);
+    this.volumeValueLabel.textContent = `${pct}%`;
   }
 
   showPauseMenu(show: boolean, _muted: boolean): void {

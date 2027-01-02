@@ -1,4 +1,5 @@
 import * as Tone from "tone";
+import { AUDIO_MASTER_PEAK, AUDIO_VOLUME_SESSION_KEY } from "@/game/constants";
 
 const VOICE_RETRIGGER_GAP_S = 0.005;
 
@@ -40,8 +41,10 @@ export class GameAudio {
   private ready = false;
   private musicStarted = false;
   private muted = false;
+  /** User master level 0–1 (music + SFX); survives mute and session reload in-tab. */
+  private volume = 1;
 
-  private readonly master = new Tone.Gain(0.92).connect(new Tone.Limiter(-2).toDestination());
+  private readonly master = new Tone.Gain(AUDIO_MASTER_PEAK).connect(new Tone.Limiter(-2).toDestination());
   private readonly sfxBus = new Tone.Gain(0.75).connect(this.master);
   private readonly musicBus = new Tone.Gain(0.38).connect(this.master);
   private readonly sfxComp = new Tone.Compressor({ threshold: -22, ratio: 3, attack: 0.003, release: 0.12 }).connect(
@@ -91,6 +94,13 @@ export class GameAudio {
   async unlock(): Promise<void> {
     if (this.ready) return;
     await Tone.start();
+
+    const stored = sessionStorage.getItem(AUDIO_VOLUME_SESSION_KEY);
+    if (stored !== null) {
+      const parsed = Number(stored);
+      if (Number.isFinite(parsed)) this.volume = Math.min(1, Math.max(0, parsed));
+    }
+    this.applyMasterGain(0);
 
     this.reverb = new Tone.Reverb({ decay: 2.2, wet: 0.22 }).connect(this.sfxComp);
     await this.reverb.generate();
@@ -241,9 +251,29 @@ export class GameAudio {
     return this.muted;
   }
 
+  getVolume(): number {
+    return this.volume;
+  }
+
+  /** Effective output gain (0 when muted). */
+  getMasterOutputGain(): number {
+    return this.muted ? 0 : AUDIO_MASTER_PEAK * this.volume;
+  }
+
+  private applyMasterGain(rampS = 0.08): void {
+    const target = this.muted ? 0 : AUDIO_MASTER_PEAK * this.volume;
+    this.master.gain.rampTo(target, rampS);
+  }
+
+  setVolume(linear01: number): void {
+    this.volume = Math.min(1, Math.max(0, linear01));
+    sessionStorage.setItem(AUDIO_VOLUME_SESSION_KEY, String(this.volume));
+    this.applyMasterGain();
+  }
+
   setMuted(mute: boolean): void {
     this.muted = mute;
-    this.master.gain.rampTo(mute ? 0 : 0.92, 0.08);
+    this.applyMasterGain();
   }
 
   toggleMute(): boolean {

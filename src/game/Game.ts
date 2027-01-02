@@ -82,6 +82,9 @@ export class Game {
       this.ui.setMuteLabel(this.audio.isMuted());
       this.audio.uiClick();
     });
+    this.ui.onVolumeChange((v) => {
+      this.audio.setVolume(v);
+    });
 
     this.resize();
     window.addEventListener("resize", () => this.resize());
@@ -105,6 +108,7 @@ export class Game {
     this.paused = p;
     this.ui.showPauseMenu(p, this.audio.isMuted());
     this.ui.setMuteLabel(this.audio.isMuted());
+    if (p) this.ui.setPauseVolume(this.audio.getVolume());
     if (p) this.audio.uiClick();
     else {
       this.clock = new THREE.Clock();
@@ -152,6 +156,8 @@ export class Game {
       living: this.waves?.livingCount() ?? 0,
       campaignVictory: this.waves?.isCampaignVictory() ?? false,
       muted: this.audio.isMuted(),
+      volume: this.audio.getVolume(),
+      masterOutputGain: this.audio.getMasterOutputGain(),
       musicPlaying: true,
       sfx: { ...this.audio.stats },
       toneReady: this.audio.isReady(),
