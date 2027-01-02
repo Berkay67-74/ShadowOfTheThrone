@@ -54,8 +54,11 @@ try {
     const s = await state(page);
     const banner = await page.locator("#prepare-banner").isVisible();
     if (s?.betweenWaves && banner) {
-      await page.screenshot({ path: shots.hazirlan, fullPage: false });
-      hazirlanShot = true;
+      const dmg = await visibleDamageCount(page);
+      if (dmg === 0) {
+        await page.screenshot({ path: shots.hazirlan, fullPage: false });
+        hazirlanShot = true;
+      }
     }
   }
 

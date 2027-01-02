@@ -42,6 +42,7 @@ export class Game {
   private inventoryKeyHeld = false;
   private escPrev = false;
   private lastWaveAnnounced = 0;
+  private wasBetweenWaves = false;
   private victoryAwarded = false;
   private damageNumbers: DamageNumbers;
   private combatFeel: CombatFeel;
@@ -213,6 +214,7 @@ export class Game {
     this.waves.onEnemyKilled = (enemy) => this.registerKill(enemy);
     this.waves.reset();
     this.lastWaveAnnounced = 1;
+    this.wasBetweenWaves = false;
     this.ui.waveAnnouncement(1);
     this.clock = new THREE.Clock();
   }
@@ -334,6 +336,10 @@ export class Game {
       this.world.clampPosition(this.player.position);
       this.applyCombat(simDt);
       this.waves.updateWaveState(simDt);
+      if (this.waves.betweenWaves && !this.wasBetweenWaves) {
+        this.damageNumbers.hideAll();
+      }
+      this.wasBetweenWaves = this.waves.betweenWaves;
 
       if (
         this.waves.wave !== this.lastWaveAnnounced &&
