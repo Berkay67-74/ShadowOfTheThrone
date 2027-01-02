@@ -16,6 +16,7 @@ export class GameUI {
   private hpText: HTMLElement;
   private waveText: HTMLElement;
   private killsText: HTMLElement;
+  private goldText: HTMLElement;
   private skillEls: HTMLElement[];
   private skillRingProgress: SVGCircleElement[];
   private skillCdDims: HTMLElement[];
@@ -51,6 +52,7 @@ export class GameUI {
       <div class="hud-panel px-4 py-3 text-right pointer-events-auto">
         <p id="wave-text" class="font-display text-throne-gold">Dalga 1 / 2</p>
         <p id="kills-text" class="text-sm text-stone-400 mt-1">İmha: 0</p>
+        <p id="gold-text" class="text-sm text-amber-200/95 mt-1.5 font-display tracking-wide">Altın: 0</p>
       </div>
     `;
     this.root.appendChild(this.hud);
@@ -58,6 +60,7 @@ export class GameUI {
     this.hpText = this.hud.querySelector("#hp-text")!;
     this.waveText = this.hud.querySelector("#wave-text")!;
     this.killsText = this.hud.querySelector("#kills-text")!;
+    this.goldText = this.hud.querySelector("#gold-text")!;
 
     this.skillRingCirc = 2 * Math.PI * SKILL_CD_RING_RADIUS_PX;
     const dash = `${this.skillRingCirc} ${this.skillRingCirc}`;
@@ -232,6 +235,7 @@ export class GameUI {
       this.waveText.textContent = `Dalga ${Math.min(waves.wave, waves.totalWaves)} / ${waves.totalWaves}`;
     }
     this.killsText.textContent = `İmha: ${player.kills}`;
+    this.goldText.textContent = `Altın: ${player.gold}`;
 
     for (let i = 0; i < 3; i++) {
       const cd = player.skillCooldowns[i]!;
