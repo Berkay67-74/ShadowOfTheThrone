@@ -63,6 +63,15 @@ export class DamageNumbers {
     slot.el.style.transform = `translate(${px}px, ${py}px) translate(-50%, -50%) scale(1.1)`;
   }
 
+  /** Immediately hide every pooled floater (reuse slots; no DOM removal). */
+  hideAll(): void {
+    for (const s of this.slots) {
+      s.life = 0;
+      s.el.style.opacity = "0";
+      s.el.textContent = "";
+    }
+  }
+
   update(dt: number): void {
     for (const s of this.slots) {
       if (s.life <= 0) continue;

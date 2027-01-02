@@ -318,11 +318,13 @@ export class Game {
       }
 
       if (this.player.isDead()) {
+        this.damageNumbers.hideAll();
         this.phase = "defeat";
         this.audio.defeat();
         this.ui.setPhase("defeat", this.player, this.waves);
       } else if (!this.victoryAwarded && this.waves.isCampaignVictory()) {
         this.victoryAwarded = true;
+        this.damageNumbers.hideAll();
         this.phase = "victory";
         this.audio.victory();
         this.ui.setPhase("victory", this.player, this.waves);
