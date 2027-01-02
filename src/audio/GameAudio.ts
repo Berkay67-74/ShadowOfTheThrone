@@ -2,6 +2,36 @@ import * as Tone from "tone";
 
 const VOICE_RETRIGGER_GAP_S = 0.005;
 
+/** Courtyard theme — restrained Mount & Blade–style folk ambient (edit motifs below). */
+const MUSIC_BPM = 72;
+const MUSIC_LOOP_BARS = 16;
+const MUSIC_LOOP_END = `${MUSIC_LOOP_BARS}:0:0` as const;
+
+/** D Dorian harmony per 4-bar block: i – bVII – vi – v (exile circling the usurped throne). */
+const COURTYARD_BLOCKS: ReadonlyArray<{ bass: string; pad: [string, string, string] }> = [
+  { bass: "D2", pad: ["D3", "F3", "A3"] },
+  { bass: "C2", pad: ["C3", "E3", "G3"] },
+  { bass: "B1", pad: ["B2", "D3", "F3"] },
+  { bass: "A1", pad: ["A2", "C3", "E3"] },
+];
+
+/** Sparse ney / lead — fifth falls through the courtyard mist, lands on D (Kaelen's name), brief lift, unresolved loop. */
+const COURTYARD_MELODY: ReadonlyArray<{ bar: number; beat: number; note: string; dur: Tone.Unit.Time }> = [
+  { bar: 0, beat: 0, note: "A3", dur: "2n" },
+  { bar: 1, beat: 2, note: "G3", dur: "4n" },
+  { bar: 2, beat: 0, note: "F3", dur: "2n" },
+  { bar: 3, beat: 2, note: "E3", dur: "4n" },
+  { bar: 4, beat: 0, note: "D3", dur: "1n" },
+  { bar: 6, beat: 0, note: "C4", dur: "4n" },
+  { bar: 6, beat: 2, note: "B3", dur: "4n" },
+  { bar: 7, beat: 0, note: "A3", dur: "2n" },
+  { bar: 9, beat: 2, note: "G3", dur: "4n" },
+  { bar: 11, beat: 0, note: "F3", dur: "2n" },
+  { bar: 13, beat: 0, note: "E3", dur: "4n" },
+  { bar: 14, beat: 2, note: "D3", dur: "2n" },
+  { bar: 15, beat: 2, note: "A3", dur: "4n" },
+];
+
 /**
  * Pooled Tone voices on shared buses — avoids per-hit `new Synth()` leaks that
  * crackle and drop out under combat. Master limiter prevents inter-sample clip.
@@ -21,9 +51,16 @@ export class GameAudio {
   private lastFootstep = 0;
   private lastHitAt = 0;
   private lastDeathAt = 0;
-  private musicLoop: Tone.Loop | null = null;
-  private drone: Tone.PolySynth | null = null;
-  private lead: Tone.Synth | null = null;
+  private musicRev: Tone.Reverb | null = null;
+  private readonly droneLayer = new Tone.Gain(1);
+  private readonly motifLayer = new Tone.Gain(1);
+  private dronePart: Tone.Part | null = null;
+  private motifPart: Tone.Part | null = null;
+  private bassDrone: Tone.Synth | null = null;
+  private chordPad: Tone.PolySynth | null = null;
+  private lute: Tone.PluckSynth | null = null;
+  private ney: Tone.Synth | null = null;
+  private tabor: Tone.MembraneSynth | null = null;
   private reverb: Tone.Reverb | null = null;
 
   private footSynth!: Tone.MembraneSynth;
@@ -141,23 +178,59 @@ export class GameAudio {
     }).connect(this.musicBus);
     this.doomSynth.volume.value = -10;
 
-    const musicRev = new Tone.Reverb({ decay: 3.5, wet: 0.4 }).connect(this.musicBus);
-    await musicRev.generate();
+    this.musicRev = new Tone.Reverb({ decay: 3.2, wet: 0.28 }).connect(this.musicBus);
+    await this.musicRev.generate();
+    this.droneLayer.connect(this.musicRev);
+    this.motifLayer.connect(this.musicRev);
 
-    this.drone = new Tone.PolySynth(Tone.Synth, {
+    this.bassDrone = new Tone.Synth({
       oscillator: { type: "sine" },
-      envelope: { attack: 0.8, decay: 0.25, sustain: 0.7, release: 0.9 },
-    }).connect(musicRev);
-    this.drone.maxPolyphony = 6;
-    this.drone.volume.value = -18;
+      envelope: { attack: 0.2, decay: 0.35, sustain: 0.75, release: 1.6 },
+    }).connect(this.droneLayer);
+    this.bassDrone.volume.value = -12;
 
-    this.lead = new Tone.Synth({
-      oscillator: { type: "triangle" },
-      envelope: { attack: 0.06, decay: 0.2, sustain: 0.1, release: 0.35 },
-    }).connect(musicRev);
-    this.lead.volume.value = -22;
+    this.chordPad = new Tone.PolySynth(Tone.Synth, {
+      oscillator: { type: "sine" },
+      envelope: { attack: 1.4, decay: 0.45, sustain: 0.55, release: 2.2 },
+    }).connect(this.droneLayer);
+    this.chordPad.maxPolyphony = 4;
+    this.chordPad.volume.value = -18;
+
+    const neyFilter = new Tone.Filter(1400, "lowpass").connect(this.motifLayer);
+    neyFilter.Q.value = 0.7;
+
+    this.lute = new Tone.PluckSynth({
+      attackNoise: 1.2,
+      dampening: 4200,
+      resonance: 0.82,
+    }).connect(this.motifLayer);
+    this.lute.volume.value = -17;
+
+    this.ney = new Tone.Synth({
+      oscillator: { type: "sine" },
+      envelope: { attack: 0.12, decay: 0.25, sustain: 0.45, release: 0.85 },
+    }).connect(neyFilter);
+    this.ney.volume.value = -15;
+
+    this.tabor = new Tone.MembraneSynth({
+      pitchDecay: 0.008,
+      octaves: 1.4,
+      envelope: { attack: 0.001, decay: 0.06, sustain: 0, release: 0.02 },
+    }).connect(this.motifLayer);
+    this.tabor.volume.value = -26;
+
+    this.musicBus.gain.value = 0.42;
 
     this.ready = true;
+  }
+
+  getMusicInfo(): { bpm: number; mode: string; loopBars: number; started: boolean } {
+    return {
+      bpm: MUSIC_BPM,
+      mode: "D Dorian",
+      loopBars: MUSIC_LOOP_BARS,
+      started: this.musicStarted,
+    };
   }
 
   isReady(): boolean {
@@ -185,35 +258,86 @@ export class GameAudio {
   startMusic(): void {
     if (!this.ready || this.musicStarted) return;
     this.musicStarted = true;
-    const d = this.drone!;
-    const l = this.lead!;
-    const progression = [
-      ["D2", "A2", "F3"],
-      ["C2", "G2", "E3"],
-      ["B1", "F2", "D3"],
-      ["C2", "G2", "E3"],
-    ] as const;
-    const melody = [null, "A3", "F3", "E3", "D3", null, "C3", "D3"] as const;
-    let step = 0;
 
-    this.musicLoop = new Tone.Loop((time) => {
-      d.releaseAll(time);
-      const chords = progression[step % progression.length]!;
-      d.triggerAttackRelease([...chords], "1.5n", time, 0.55);
-      const note = melody[step % melody.length];
-      if (note) l.triggerAttackRelease(note, "8n", time + 0.05, 0.3);
-      step++;
-    }, "2n");
-    this.musicLoop.start(0);
-    Tone.getTransport().bpm.value = 72;
-    Tone.getTransport().start();
+    const bass = this.bassDrone!;
+    const pad = this.chordPad!;
+    const lute = this.lute!;
+    const ney = this.ney!;
+    const tabor = this.tabor!;
+
+    type DroneEv = { kind: "bass"; note: string } | { kind: "pad"; notes: [string, string, string] };
+    type MotifEv =
+      | { kind: "lute"; note: string; dur: Tone.Unit.Time }
+      | { kind: "ney"; note: string; dur: Tone.Unit.Time }
+      | { kind: "tabor" };
+
+    const droneEvents: Array<[string, DroneEv]> = [];
+    const motifEvents: Array<[string, MotifEv]> = [];
+
+    for (let bar = 0; bar < MUSIC_LOOP_BARS; bar++) {
+      const block = COURTYARD_BLOCKS[Math.floor(bar / 4) % COURTYARD_BLOCKS.length]!;
+      const t = `${bar}:0:0`;
+      droneEvents.push([t, { kind: "bass", note: block.bass }]);
+      droneEvents.push([t, { kind: "pad", notes: block.pad }]);
+
+      motifEvents.push([`${bar}:1:0`, { kind: "lute", note: block.pad[0], dur: "8n" }]);
+      motifEvents.push([`${bar}:2:0`, { kind: "lute", note: block.pad[1], dur: "8n" }]);
+      motifEvents.push([`${bar}:3:0`, { kind: "lute", note: block.pad[2], dur: "8n" }]);
+
+      if (bar % 4 === 0) {
+        motifEvents.push([`${bar}:1:0`, { kind: "tabor" }]);
+        motifEvents.push([`${bar}:3:0`, { kind: "tabor" }]);
+      }
+    }
+
+    for (const m of COURTYARD_MELODY) {
+      motifEvents.push([`${m.bar}:${m.beat}:0`, { kind: "ney", note: m.note, dur: m.dur }]);
+    }
+
+    this.dronePart = new Tone.Part((time, ev: DroneEv) => {
+      if (ev.kind === "bass") bass.triggerAttackRelease(ev.note, "1m", time, 0.72);
+      else pad.triggerAttackRelease(ev.notes, "1m", time, 0.32);
+    }, droneEvents);
+    this.dronePart.loop = true;
+    this.dronePart.loopEnd = MUSIC_LOOP_END;
+
+    this.motifPart = new Tone.Part((time, ev: MotifEv) => {
+      if (ev.kind === "lute") lute.triggerAttack(ev.note, time);
+      else if (ev.kind === "ney") ney.triggerAttackRelease(ev.note, ev.dur, time, 0.38);
+      else tabor.triggerAttackRelease("C2", "32n", time, 0.22);
+    }, motifEvents);
+    this.motifPart.loop = true;
+    this.motifPart.loopEnd = MUSIC_LOOP_END;
+
+    Tone.getTransport().bpm.value = MUSIC_BPM;
+    Tone.getTransport().timeSignature = [4, 4];
+    Tone.getTransport().loop = true;
+    Tone.getTransport().loopStart = 0;
+    Tone.getTransport().loopEnd = MUSIC_LOOP_END;
+
+    this.dronePart.start(0);
+    this.motifPart.start(0);
+    Tone.getTransport().start("+0.05");
   }
 
   stopMusic(): void {
-    this.musicLoop?.stop();
-    this.drone?.releaseAll();
+    this.dronePart?.stop();
+    this.motifPart?.stop();
+    this.dronePart?.dispose();
+    this.motifPart?.dispose();
+    this.dronePart = null;
+    this.motifPart = null;
+    this.chordPad?.releaseAll();
+    this.ney?.triggerRelease();
+    this.bassDrone?.triggerRelease();
     Tone.getTransport().stop();
+    Tone.getTransport().loop = false;
     this.musicStarted = false;
+  }
+
+  /** Future combat layer: duck the melody while keeping drone (call from Game when needed). */
+  setMotifLayerGain(linear: number): void {
+    this.motifLayer.gain.rampTo(linear, 0.4);
   }
 
   private gated(): boolean {

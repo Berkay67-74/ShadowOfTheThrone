@@ -156,6 +156,7 @@ export class Game {
       sfx: { ...this.audio.stats },
       toneReady: this.audio.isReady(),
       toneContext: this.audio.getToneContextState(),
+      music: this.audio.getMusicInfo(),
       sfxTotal:
         this.audio.stats.footstep +
         this.audio.stats.attack +
